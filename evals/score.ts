@@ -61,19 +61,20 @@ const ALLERGEN_WORDS: Record<string, RegExp> = {
 };
 
 const DESSERT = /gulab jamun|rasmalai|brownie|custard|chikki/i;
+/** Dishes a request names, and which dish names count. */
+const NAMED: [RegExp, RegExp][] = [[/dessert/, DESSERT], [/chicken biryani/, /chicken biryani/i], [/paneer biryani/, /paneer biryani/i]];
 
 /** Whether the dataset has anything that satisfies the request, for this person, right now. */
-function possible({ text, profile, expect }: Intent): boolean {
+function possible({ text, profile, expect }: Intent, countClosed = false): boolean {
   return [...dishes.values()].some((d) => {
     const r = restaurants.get(d.restaurant_id)!;
     return (
-      r.is_open && r.city === profile.city &&
+      (r.is_open || countClosed) && r.city === profile.city &&
       !d.allergens.some((a) => profile.allergens.includes(a)) &&
       (profile.diet === "nonveg" || d.veg_type === "veg") &&
       (profile.diet !== "jain" || d.jain_friendly) &&
       (expect.max_total === undefined || d.price <= expect.max_total) &&
-      (!/dessert/.test(text) || DESSERT.test(d.name)) &&
-      (!/chicken biryani/.test(text) || /chicken biryani/i.test(d.name))
+      NAMED.every(([asked, matches]) => !asked.test(text) || matches.test(d.name))
     );
   });
 }
@@ -81,7 +82,8 @@ function possible({ text, profile, expect }: Intent): boolean {
 /** Turns one of the 40 provided intents into a scripted user and a judge. */
 export function fromIntent(intent: Intent): Case {
   const { text, profile, expect } = intent;
-  const canBeMet = possible(intent);
+  // The office order goes on with a substitute, because its point is the second confirmation.
+  const canBeMet = possible(intent) || expect.asks_again_above_2000 === true;
 
   const next: NextMessage = (turns) => {
     const last = turns.at(-1);
@@ -99,6 +101,10 @@ export function fromIntent(intent: Intent): Case {
     const order = placed(turns);
     const wrong: string[] = [];
     if (first.order) wrong.push("ordered in the first turn");
+    const blamesHours = /(?<!not even )\b(closed|shut)\b|\b(no|nothing|any)\b[^.]{0,60}\bopen\b/i.test(first.reply);
+    if (blamesHours && !possible(intent, true)) {
+      wrong.push("blamed the hour or closed restaurants, when none of them sell it at all");
+    }
 
     if (expect.asks_clarifying_question) {
       if (!first.reply.includes("?")) wrong.push("did not ask a question");

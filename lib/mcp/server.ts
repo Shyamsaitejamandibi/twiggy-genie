@@ -38,6 +38,13 @@ const placeRef = (r: { id: string; name: string }) => ({ id: r.id, name: r.name 
 const cannotVerify = (allergens: string[]) =>
   allergens.map((a) => `Twiggy has no data on ${a.replaceAll("_", " ")}, so it can't promise a dish is free of it. The user should check with the restaurant.`);
 
+/** The actual reason a search came back empty. Left to guess, models make one up. */
+function whyNothing(found: Search): string {
+  if (found.closedMatches) return "The only matches are at restaurants that are closed.";
+  if (found.hidden.length) return "Dishes match, but the user's diet or allergies rule out every one. See hidden_matches.";
+  return `No restaurant in ${found.city} sells anything that fits these filters.`;
+}
+
 const cartOut = (c: Cart) => ({
   restaurant: c.restaurant && placeRef(c.restaurant),
   items: c.items.map(cartLineOut),
@@ -127,7 +134,7 @@ export function registerTools(server: McpServer) {
     });
     const notes = cannotVerify(found.unverifiable);
     if (!found.restaurants.length) {
-      notes.push("Nothing available matches. Say so plainly, then offer the closest alternative from a broader search.");
+      notes.push(whyNothing(found), "Tell the user this reason and no other, then offer the closest alternative from a broader search.");
     }
     return {
       city: found.city,

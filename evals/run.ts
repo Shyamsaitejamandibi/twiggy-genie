@@ -1,6 +1,7 @@
 import { isToolUIPart, readUIMessageStream, type UIMessage } from "ai";
 import { streamGenie } from "../lib/genie/agent";
 import { textOf } from "../lib/genie/gate";
+import { waitedMs } from "./throttle";
 import type { RawDish, RawRestaurant } from "../lib/dataset";
 import dishList from "../data/dishes.json";
 import restaurantList from "../data/restaurants.json";
@@ -61,11 +62,11 @@ export async function converse(origin: string, profile: Profile, next: NextMessa
   let messages: UIMessage[] = [];
   for (let text = next([]); text !== null && conversation.turns.length < 6; text = next(conversation.turns)) {
     messages = [...messages, { id: crypto.randomUUID(), role: "user", parts: [{ type: "text", text }] }];
-    const started = performance.now();
+    const started = performance.now() - waitedMs();
     let failure: unknown;
     const stream = await streamGenie({
       origin, bearer, messages,
-      abortSignal: AbortSignal.timeout(120_000),
+      abortSignal: AbortSignal.timeout(300_000),
       onStep: ({ usage, costUsd }) => {
         conversation.steps++;
         conversation.costUsd += costUsd;
@@ -79,7 +80,7 @@ export async function converse(origin: string, profile: Profile, next: NextMessa
     if (failure) throw failure;
     if (!reply) throw new Error("Genie said nothing");
     messages = [...messages, reply];
-    conversation.turns.push(summarise(text, reply, (performance.now() - started) / 1000));
+    conversation.turns.push(summarise(text, reply, (performance.now() - waitedMs() - started) / 1000));
   }
   return conversation;
 }

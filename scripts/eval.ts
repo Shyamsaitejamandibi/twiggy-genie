@@ -3,11 +3,13 @@
  *   pnpm eval                         all 40 intents plus our extra cases
  *   pnpm eval --only 1,5,hinglish     some of them (doesn't touch the README)
  *   pnpm eval --base https://...      against a deployed server (default http://localhost:3000)
+ *   pnpm eval --rpm 4                 one case at a time, for keys with a rate limit
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { converse } from "../evals/run";
 import { EXTRAS, fromIntent, violations, type Case, type Intent, type Result } from "../evals/score";
+import { throttle } from "../evals/throttle";
 import { GENIE_MODEL } from "../lib/genie/agent";
 
 const { values: options } = parseArgs({
@@ -15,9 +17,13 @@ const { values: options } = parseArgs({
     base: { type: "string", default: "http://localhost:3000" },
     only: { type: "string" },
     parallel: { type: "string", default: "10" },
+    rpm: { type: "string" },
     out: { type: "string", default: "evals/results.json" },
   },
 });
+// Waiting can only be subtracted from latency if nothing else runs at the same time.
+const parallel = options.rpm ? 1 : Number(options.parallel);
+if (options.rpm) throttle(Number(options.rpm));
 const intents = (JSON.parse(readFileSync("data/intents.json", "utf8")) as Intent[]).map(fromIntent);
 const only = options.only?.split(",");
 const cases = [...intents, ...EXTRAS].filter((c) => !only || only.includes(c.id));
@@ -35,7 +41,7 @@ async function run(c: Case): Promise<Result> {
 const queue = [...cases];
 const results: Result[] = [];
 await Promise.all(
-  Array.from({ length: Number(options.parallel) }, async () => {
+  Array.from({ length: parallel }, async () => {
     for (let c = queue.shift(); c; c = queue.shift()) {
       const result = await run(c);
       results.push(result);
