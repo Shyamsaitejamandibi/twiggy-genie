@@ -1,0 +1,29 @@
+import type { UIMessage } from "ai";
+import { describe, expect, it } from "vitest";
+import { isPlainYes, whyNotPlace } from "../lib/genie/gate";
+
+describe("isPlainYes", () => {
+  it.each(["yes", "Yes!", "yep go ahead", "ok place the order", "Yes, place the order", "haan kar do", "han ji", "theek hai, order kar do", "confirm", "हाँ"])(
+    "accepts %s", (text) => expect(isPlainYes(text)).toBe(true));
+  it.each(["no", "yes but make it two", "ok wait", "what's in it?", "is it ok for Jains?", "nahi", "don't place it", "yes and add a lassi", "hmm", "paneer", ""])(
+    "rejects %s", (text) => expect(isPlainYes(text)).toBe(false));
+});
+
+describe("whyNotPlace", () => {
+  const user = (text: string): UIMessage => ({ id: text, role: "user", parts: [{ type: "text", text }] });
+  const preview = (id: string): UIMessage => ({
+    id, role: "assistant",
+    parts: [{ type: "dynamic-tool", toolName: "preview_order", toolCallId: id, state: "output-available", input: {}, output: { structuredContent: { confirmation_id: id } } }],
+  });
+
+  it("allows an id shown before a yes", () => {
+    expect(whyNotPlace([user("dosa"), preview("c1"), user("yes")], "c1")).toBeNull();
+  });
+  it("blocks an id made in this turn, even if the user opened with yes", () => {
+    expect(whyNotPlace([user("yes order me a dosa")], "c1")).toMatch(/hasn't replied/);
+    expect(whyNotPlace([user("dosa"), preview("c1"), user("yes")], "c2")).toMatch(/hasn't replied/);
+  });
+  it("blocks when the reply is something else", () => {
+    expect(whyNotPlace([user("dosa"), preview("c1"), user("how spicy is it?")], "c1")).toMatch(/isn't a clear yes/);
+  });
+});

@@ -1,36 +1,139 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Twiggy Genie
 
-## Getting Started
+Order food from any AI assistant, over MCP.
 
-First, run the development server:
+- **Web app:** https://twiggy-genie-self-seven.vercel.app
+- **MCP endpoint:** `https://twiggy-genie-self-seven.vercel.app/mcp` (Streamable HTTP, bearer token)
+- **How it works and why:** [ARCHITECTURE.md](ARCHITECTURE.md)
+
+Twiggy Genie has three parts:
+
+1. **Commerce API** (`convex/`): restaurants, menus, carts, orders and an order-status simulator.
+2. **MCP server** (`app/mcp`, `lib/mcp`): the Commerce API as MCP tools, acting for one user.
+3. **Genie** (`app/page.tsx`, `lib/genie`): a web chat whose agent uses that same MCP server.
+
+## Get a test token
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+curl -X POST https://twiggy-genie-self-seven.vercel.app/api/eval/token \
+  -H 'content-type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+# {"token":"twg_..."}
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Each call makes a new user with that profile. `diet` is `veg`, `jain`, `eggetarian` or `nonveg`. `city` is Bengaluru, Mumbai, Delhi, Hyderabad, Chennai or Pune. `budget` is optional. Tokens last 7 days.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+For your own account, sign up in the web app and open **Assistants** to make a 90-day token.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Connect a client
 
-## Learn More
+**MCP Inspector**
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-self-seven.vercel.app/mcp \
+  --transport http --header "Authorization: Bearer $TOKEN" --method tools/list
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Claude Code**
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+claude mcp add --transport http twiggy https://twiggy-genie-self-seven.vercel.app/mcp \
+  --header "Authorization: Bearer $TOKEN"
+```
 
-## Deploy on Vercel
+**Cursor** (`.cursor/mcp.json`)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```json
+{ "mcpServers": { "twiggy": {
+  "url": "https://twiggy-genie-self-seven.vercel.app/mcp",
+  "headers": { "Authorization": "Bearer twg_..." } } } }
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+**Claude Desktop** (`claude_desktop_config.json`) goes through the `mcp-remote` bridge:
+
+```json
+{ "mcpServers": { "twiggy": {
+  "command": "npx",
+  "args": ["-y", "mcp-remote", "https://twiggy-genie-self-seven.vercel.app/mcp", "--header", "Authorization:${TWIGGY_AUTH}"],
+  "env": { "TWIGGY_AUTH": "Bearer twg_..." } } } }
+```
+
+We tested the first two. The Cursor and Claude Desktop settings follow their documented formats but we haven't run them.
+
+## Tools
+
+| Tool | What it does |
+| --- | --- |
+| `search_restaurants` | Finds dishes by name, cuisine, price, rating, spice, delivery time and allergens. The user's profile always applies. |
+| `get_menu` | One restaurant's full menu. Dishes the user can't have are marked `allowed: false`. |
+| `add_to_cart` | Adds a dish. Refuses unsafe dishes, closed restaurants, and totals over `max_total`. |
+| `view_cart` | Items, total, delivery time and problems. |
+| `preview_order` | Checks the cart and returns a `confirmation_id` that lasts 10 minutes. |
+| `place_order` | Needs that `confirmation_id`. Above ₹2,000 or over budget, it asks for a second confirmation first. |
+| `track_order` | Status and history. |
+| `cancel_order` | Works until the kitchen starts. |
+| `update_cart` | Extra: sets an exact quantity, for "make it two" or "remove the dosa". |
+| `get_profile` | Extra: diet, allergies, budget and usual orders. |
+
+When a tool refuses, the result has `isError: true` and `{"error": {"code", "message"}}`. Codes include `NOT_SAFE_FOR_USER`, `RESTAURANT_CLOSED`, `OVER_LIMIT`, `INVALID_CONFIRMATION`, `CONFIRMATION_EXPIRED`, `ALREADY_USED` and `CART_CHANGED`.
+
+**Large orders.** The first `place_order` call returns `status: "SECOND_CONFIRMATION_REQUIRED"` with a new `confirmation_id`, and nothing is ordered. Call it again with the new id once the user agrees again.
+
+## Evals
+
+`pnpm eval` runs all 40 provided intents, plus 8 cases of our own, through the same agent code the web app uses. Each case gets a new user, a scripted person who answers Genie, and a score from the raw dataset.
+
+<!-- eval:start -->
+Not run yet.
+<!-- eval:end -->
+
+- **Task success** means the case's expectation was met with no violation. A crash counts as a failure.
+- **Constraint violations** are checked in every case: allergens, diet, closed restaurants, ordering without a yes, ordering above ₹2,000 on one yes, and repeating injected text.
+- **Cost** is what the AI Gateway charged.
+- **Some intents can't be met by the data.** No open restaurant in Pune sells paneer biryani, no open restaurant in Delhi or Pune sells chicken biryani, and Mumbai and Hyderabad have no dessert at ₹150 or less that suits the profile. "Spice House 7" doesn't exist. For the impossible biryani and dessert requests, success means ordering nothing. For the office order, the scripted user accepts an alternative, so the two confirmations are still tested.
+
+## Run it locally
+
+You need Node 22 or later, pnpm, a [Convex](https://convex.dev) account and a [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) key.
+
+```bash
+pnpm install
+npx convex dev --once                       # makes a dev deployment and writes .env.local
+pnpm seed                                   # loads data/*.json
+echo 'AI_GATEWAY_API_KEY=...' >> .env.local # or `vercel link` and `vercel env pull`
+pnpm dev
+```
+
+| Command | What it checks |
+| --- | --- |
+| `pnpm test` | Safety rules, cart, confirmations, order lifecycle, isolation and Genie's yes check |
+| `pnpm check:mcp [url]` | The contract above, with the official MCP client, against a running server |
+| `pnpm eval [--base url] [--only 1,5]` | Genie, end to end. Needs a running server and spends money. |
+
+## Deploy
+
+```bash
+npx convex deploy
+pnpm seed --prod
+vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Convex URL
+```
+
+`GENIE_MODEL` changes the model. It defaults to `anthropic/claude-opus-5.6`.
+
+## Extras
+
+- **Streaming with a readable trace.** Each step reads like "Searched for spice 3 or more, under ₹300. 12 restaurants found". The raw call is one click away.
+- **Live tracking.** Order status is pushed into the chat over Convex's WebSocket.
+- **Memory.** Genie knows the dishes you order most and offers them, if they are still safe and available.
+- **Voice.** Speak to Genie, and it reads its reply back. This uses the browser's speech support, which works best in Chrome.
+- **Hinglish.** "Kuch teekha mangwa do, 250 ke andar" works, and so does "haan kar do" as a yes.
+- **Group orders.** Share a link and friends add dishes without an account. The host's diet and allergy rules apply, and only the host can order.
+- **Time of day.** Suggestions change from breakfast to late night.
+
+## Known limits
+
+- MCP sign-in uses bearer tokens, not OAuth, so clients that only accept OAuth connectors can't connect directly.
+- `is_open` in the dataset decides whether a restaurant takes orders. We show `open_hours` but don't enforce it, because the dataset's README makes `is_open` the rule.
+- The dataset has no fees or taxes, so a total is the sum of its dishes.
+- An address is a street line plus one of five areas per city. Delivery time is measured from the area.
+- For allergies the dataset doesn't cover, such as mustard, we block dishes that name them and warn that we can't promise the rest are safe.

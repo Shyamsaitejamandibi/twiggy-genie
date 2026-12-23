@@ -123,10 +123,12 @@ export const search = query({
               : b.rating - a.rating),
       );
       results.push({
-        ...describe(restaurant, user),
-        matchCount: matches.length,
-        dishes: matches.slice(0, 4).map((d) => describeDish(d, travel)),
         nameHits: nameHits(matches[0]),
+        restaurant: {
+          ...describe(restaurant, user),
+          matchCount: matches.length,
+          dishes: matches.slice(0, 4).map((d) => describeDish(d, travel)),
+        },
       });
     }
 
@@ -134,16 +136,16 @@ export const search = query({
       (a, b) =>
         b.nameHits - a.nameHits ||
         (args.sortBy === "price"
-          ? a.dishes[0].price - b.dishes[0].price
+          ? a.restaurant.dishes[0].price - b.restaurant.dishes[0].price
           : args.sortBy === "eta"
-            ? a.dishes[0].etaMinutes! - b.dishes[0].etaMinutes!
-            : b.rating - a.rating),
+            ? a.restaurant.dishes[0].etaMinutes! - b.restaurant.dishes[0].etaMinutes!
+            : b.restaurant.rating - a.restaurant.rating),
     );
     const limit = Math.min(Math.max(Math.trunc(args.limit ?? 6), 1), 20);
     return {
       city: user.city,
       totalRestaurants: results.length,
-      restaurants: results.slice(0, limit).map(({ nameHits: _, ...rest }) => rest),
+      restaurants: results.slice(0, limit).map((r) => r.restaurant),
       applied: {
         diet: user.diet,
         avoidAllergens: avoid,

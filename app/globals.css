@@ -1,26 +1,79 @@
 @import "tailwindcss";
 
+/* An Irani café: pista walls, a pink bill off the pad, indigo carbon ink, beetroot for actions. */
+@theme {
+  --color-pista: #d9e9d8;
+  --color-pista-deep: #b7d2b9;
+  --color-paper: #fcfdfb;
+  --color-bill: #fbdfe6;
+  --color-bill-line: #e9b3c2;
+  --color-ink: #1f2766;
+  --color-ink-soft: #525a8c;
+  --color-beet: #9c1650;
+  --color-beet-dark: #7a0f3d;
+  --color-haldi: #f5c63c;
+  --color-veg: #1c7a3a;
+  --color-nonveg: #8a3b12;
+  --font-sans: var(--font-anek), var(--font-anek-deva), system-ui, sans-serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  color-scheme: light;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-pista);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+h1,
+h2 {
+  font-stretch: 118%;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  /* A bill torn off the pad: perforated along the top edge. */
+  .bill {
+    background: var(--color-bill);
+    font-stretch: 84%;
+    --hole: 5px;
+    mask:
+      radial-gradient(circle at 50% 0, transparent var(--hole), black calc(var(--hole) + 0.5px)) 0 0 / 16px 100% repeat-x;
+  }
+  .bill-rule {
+    border-top: 1px dashed var(--color-bill-line);
+  }
+  .button {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md bg-beet px-5 font-semibold text-white transition-colors hover:bg-beet-dark disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .button-quiet {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-ink/30 px-4 font-medium transition-colors hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .field {
+    @apply min-h-11 w-full rounded-md border border-ink/30 bg-paper px-3;
+  }
+  .link {
+    @apply font-medium underline decoration-ink/40 underline-offset-4 hover:decoration-ink;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
