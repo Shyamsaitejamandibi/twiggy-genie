@@ -1,27 +1,48 @@
 {
-  "name": "twiggy",
+  "name": "twiggy-genie",
   "version": "0.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "seed": "tsx scripts/seed.ts",
+    "check:mcp": "tsx scripts/check-mcp.ts",
+    "eval": "tsx --env-file=.env.local scripts/eval.ts"
   },
   "dependencies": {
+    "@ai-sdk/mcp": "^2.0.122",
+    "@ai-sdk/react": "^4.0.215",
+    "@auth/core": "^0.41.3",
+    "@convex-dev/auth": "^2.1.0",
+    "@convex-dev/rate-limiter": "^0.5.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "ai": "^7.1.19",
+    "convex": "^1.52.0",
+    "mcp-handler": "^2.6.0",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@edge-runtime/vm": "^5.0.0",
+    "@modelcontextprotocol/client": "^2.6.0",
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "convex-test": "^0.0.76",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "tsx": "^4.23.16",
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   },
-  "packageManager": "pnpm@10.33.2"
+  "packageManager": "pnpm@10.33.2",
+  "type": "module"
 }

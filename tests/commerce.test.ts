@@ -1,0 +1,262 @@
+import { convexTest } from "convex-test";
+import { register as registerRateLimiter } from "@convex-dev/rate-limiter/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { api } from "../convex/_generated/api";
+import { sha256Hex } from "../lib/tokens";
+import type { Diet } from "../convex/lib/food";
+import schema from "../convex/schema";
+import dishes from "../data/dishes.json";
+import restaurants from "../data/restaurants.json";
+import { toDish, toRestaurant, type RawDish, type RawRestaurant } from "../lib/dataset";
+
+const modules = import.meta.glob("../convex/**/*.ts");
+
+/** The whole of Bengaluru, plus one Mumbai restaurant to test the city rule. */
+async function setup() {
+  const t = convexTest(schema, modules);
+  registerRateLimiter(t);
+  await t.run(async (ctx) => {
+    const kept = (restaurants as RawRestaurant[]).filter((r) => r.city === "Bengaluru" || r.id === "R002");
+    const city = new Map(kept.map((r) => [r.id, r.city]));
+    for (const r of kept) await ctx.db.insert("restaurants", toRestaurant(r));
+    for (const d of dishes as RawDish[]) {
+      if (city.has(d.restaurant_id)) await ctx.db.insert("dishes", toDish(d, city.get(d.restaurant_id)!));
+    }
+  });
+  const user = async (profile: { diet?: Diet; allergens?: string[]; budget?: number } = {}) => {
+    const token = `twg_${crypto.randomUUID()}`;
+    await t.mutation(api.users.createEvalUser, {
+      diet: "nonveg", allergens: [], city: "Bengaluru", ...profile, tokenHash: await sha256Hex(token),
+    });
+    return token;
+  };
+  return { t, user };
+}
+
+const code = (code: string) => expect.objectContaining({ data: expect.objectContaining({ code }) });
+const find = (test: (d: RawDish) => boolean, restaurant = "R001") =>
+  (dishes as RawDish[]).find((d) => d.restaurant_id === restaurant && test(d))!.id;
+
+const DOSA = "D0001"; // ₹343, veg, no allergens, at R001.
+const NONVEG = find((d) => d.veg_type === "nonveg");
+
+beforeEach(() => void vi.useFakeTimers({ now: new Date("2026-12-24T12:00:00Z") }));
+afterEach(() => void vi.useRealTimers());
+
+describe("identity", () => {
+  it("rejects missing, unknown and expired tokens", async () => {
+    const { t, user } = await setup();
+    await expect(t.query(api.carts.view, { token: "twg_nope" })).rejects.toEqual(code("UNAUTHENTICATED"));
+    const token = await user();
+    await t.query(api.carts.view, { token });
+    vi.advanceTimersByTime(8 * 24 * 3600 * 1000);
+    await expect(t.query(api.carts.view, { token })).rejects.toEqual(code("UNAUTHENTICATED"));
+  });
+
+  it("keeps carts, confirmations and orders private to their owner", async () => {
+    const { t, user } = await setup();
+    const [alice, bob] = [await user(), await user()];
+    await t.mutation(api.carts.add, { token: alice, dishId: DOSA, quantity: 1 });
+    expect((await t.query(api.carts.view, { token: bob })).items).toEqual([]);
+
+    const { confirmationId } = await t.mutation(api.orders.preview, { token: alice });
+    await t.mutation(api.carts.add, { token: bob, dishId: DOSA, quantity: 1 });
+    await expect(t.mutation(api.orders.place, { token: bob, confirmationId })).rejects.toEqual(code("INVALID_CONFIRMATION"));
+
+    const placed = await t.mutation(api.orders.place, { token: alice, confirmationId });
+    if (!placed.placed) throw new Error("expected an order");
+    const orderId = placed.order.id;
+    await expect(t.query(api.orders.track, { token: bob, orderId })).rejects.toEqual(code("ORDER_NOT_FOUND"));
+    await expect(t.mutation(api.orders.cancel, { token: bob, orderId })).rejects.toEqual(code("ORDER_NOT_FOUND"));
+  });
+});
+
+describe("cart rules", () => {
+  it("refuses allergens, diet breaks, closed restaurants, other cities and unknown dishes", async () => {
+    const { t, user } = await setup();
+    const add = (token: string, dishId: string) => t.mutation(api.carts.add, { token, dishId, quantity: 1 });
+    const gluten = find((d) => d.allergens.includes("gluten"));
+    await expect(add(await user({ allergens: ["wheat"] }), gluten)).rejects.toEqual(code("NOT_SAFE_FOR_USER"));
+    await expect(add(await user({ diet: "veg" }), NONVEG)).rejects.toEqual(code("NOT_SAFE_FOR_USER"));
+    await expect(add(await user({ diet: "jain" }), DOSA)).rejects.toEqual(code("NOT_SAFE_FOR_USER"));
+    const token = await user();
+    await expect(add(token, find(() => true, "R013"))).rejects.toEqual(code("RESTAURANT_CLOSED"));
+    await expect(add(token, find(() => true, "R002"))).rejects.toEqual(code("OUT_OF_AREA"));
+    await expect(add(token, "D9999")).rejects.toEqual(code("DISH_NOT_FOUND"));
+    expect((await t.query(api.carts.view, { token })).items).toEqual([]);
+  });
+
+  it("remembers an allergy mentioned mid-order for every later dish", async () => {
+    const { t, user } = await setup();
+    const token = await user();
+    await t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1, excludeAllergens: ["gluten"] });
+    const gluten = find((d) => d.allergens.includes("gluten"));
+    await expect(t.mutation(api.carts.add, { token, dishId: gluten, quantity: 1 })).rejects.toEqual(code("NOT_SAFE_FOR_USER"));
+  });
+
+  it("holds a stated spending limit, including when quantity goes up", async () => {
+    const { t, user } = await setup();
+    const token = await user();
+    await t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1, maxTotal: 400 });
+    await expect(t.mutation(api.carts.setQuantity, { token, dishId: DOSA, quantity: 2 })).rejects.toEqual(code("OVER_LIMIT"));
+    const raised = await t.mutation(api.carts.setQuantity, { token, dishId: DOSA, quantity: 2, maxTotal: 700 });
+    expect(raised.total).toBe(686);
+  });
+
+  it("keeps one restaurant per cart unless told to start over", async () => {
+    const { t, user } = await setup();
+    const token = await user();
+    const other = find(() => true, "R007");
+    await t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1 });
+    await expect(t.mutation(api.carts.add, { token, dishId: other, quantity: 1 })).rejects.toEqual(code("DIFFERENT_RESTAURANT"));
+    const view = await t.mutation(api.carts.add, { token, dishId: other, quantity: 1, replaceCart: true });
+    expect(view.items.map((i) => i.dishId)).toEqual([other]);
+  });
+
+  it("rejects nonsense quantities", async () => {
+    const { t, user } = await setup();
+    const token = await user();
+    for (const quantity of [0, -1, 1.5, 51]) {
+      await expect(t.mutation(api.carts.add, { token, dishId: DOSA, quantity })).rejects.toEqual(code("BAD_QUANTITY"));
+    }
+  });
+});
+
+describe("confirmation", () => {
+  const ready = async (quantity = 1, budget?: number) => {
+    const { t, user } = await setup();
+    const token = await user({ budget });
+    await t.mutation(api.carts.add, { token, dishId: DOSA, quantity });
+    const { confirmationId } = await t.mutation(api.orders.preview, { token });
+    const place = (id: string = confirmationId) => t.mutation(api.orders.place, { token, confirmationId: id });
+    return { t, token, confirmationId, place };
+  };
+
+  it("never places an order on a made-up id", async () => {
+    const { place } = await ready();
+    for (const id of ["", "yes", "confirmed", "cnf_123"]) await expect(place(id)).rejects.toEqual(code("INVALID_CONFIRMATION"));
+  });
+
+  it("works once, and only once", async () => {
+    const { place, t, token } = await ready();
+    expect(await place()).toMatchObject({ placed: true, order: { status: "PLACED", total: 343 } });
+    await expect(place()).rejects.toEqual(code("ALREADY_USED"));
+    expect((await t.query(api.carts.view, { token })).items).toEqual([]);
+  });
+
+  it("expires after ten minutes", async () => {
+    const { place } = await ready();
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1000);
+    await expect(place()).rejects.toEqual(code("CONFIRMATION_EXPIRED"));
+  });
+
+  it("dies when the cart changes", async () => {
+    const { place, t, token } = await ready();
+    await t.mutation(api.carts.setQuantity, { token, dishId: DOSA, quantity: 2 });
+    await expect(place()).rejects.toEqual(code("CART_CHANGED"));
+  });
+
+  it("re-checks the restaurant and the profile at the last moment", async () => {
+    const { place, t } = await ready();
+    await t.run(async (ctx) => {
+      const r = await ctx.db.query("restaurants").withIndex("by_publicId", (q) => q.eq("publicId", "R001")).unique();
+      await ctx.db.patch("restaurants", r!._id, { isOpen: false });
+    });
+    await expect(place()).rejects.toEqual(code("CART_NOT_ORDERABLE"));
+  });
+
+  it.each([
+    ["above ₹2,000", 6, undefined],
+    ["over the profile budget", 1, 300],
+  ])("asks a second time %s", async (_, quantity, budget) => {
+    const { place, confirmationId } = await ready(quantity, budget);
+    const first = await place();
+    if (first.placed) throw new Error("placed without asking again");
+    expect(first.confirmationId).not.toBe(confirmationId);
+    // Repeating the first yes gets nowhere. Only the new id works.
+    await expect(place()).rejects.toEqual(code("INVALID_CONFIRMATION"));
+    expect(await place(first.confirmationId)).toMatchObject({ placed: true });
+  });
+});
+
+describe("orders", () => {
+  const order = async () => {
+    const { t, user } = await setup();
+    const token = await user();
+    await t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1 });
+    const { confirmationId } = await t.mutation(api.orders.preview, { token });
+    const result = await t.mutation(api.orders.place, { token, confirmationId });
+    if (!result.placed) throw new Error("expected an order");
+    return { t, token, orderId: result.order.id };
+  };
+
+  it("walks through the whole lifecycle in order", async () => {
+    const { t, token, orderId } = await order();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const done = await t.query(api.orders.track, { token, orderId });
+    expect(done.history.map((h) => h.status)).toEqual(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]);
+    await expect(t.mutation(api.orders.cancel, { token, orderId })).rejects.toEqual(code("TOO_LATE_TO_CANCEL"));
+  });
+
+  it("stays cancelled once cancelled", async () => {
+    const { t, token, orderId } = await order();
+    await t.mutation(api.orders.cancel, { token, orderId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await t.query(api.orders.track, { token, orderId })).status).toBe("CANCELLED");
+  });
+});
+
+describe("search", () => {
+  it("applies every filter, and the profile, to what it returns", async () => {
+    const { t, user } = await setup();
+    const token = await user({ diet: "veg", allergens: ["peanut"] });
+    const found = await t.query(api.catalog.search, { token, maxPrice: 300, minSpice: 3, maxEtaMinutes: 40, minRating: 4, limit: 20 });
+    expect(found.restaurants.length).toBeGreaterThan(0);
+    for (const r of found.restaurants) {
+      expect(r.isOpen).toBe(true);
+      expect(r.rating).toBeGreaterThanOrEqual(4);
+      for (const d of r.dishes) {
+        expect(d.price).toBeLessThanOrEqual(300);
+        expect(d.spiceLevel).toBeGreaterThanOrEqual(3);
+        expect(d.etaMinutes).toBe(d.prepMinutes + r.travelMinutes!);
+        expect(d.etaMinutes).toBeLessThanOrEqual(40);
+        expect(d.vegType).toBe("veg");
+        expect(d.allergens).not.toContain("peanut");
+      }
+    }
+  });
+
+  it("says why matches were left out", async () => {
+    const { t, user } = await setup();
+    const found = await t.query(api.catalog.search, { token: await user({ allergens: ["soy"] }), cuisine: "Chinese", query: "noodles" });
+    expect(found.restaurants).toEqual([]);
+    expect(found.hidden).toContainEqual({ reason: "contains soy", count: expect.any(Number) });
+  });
+
+  it("falls back to the profile budget when no price is given", async () => {
+    const { t, user } = await setup();
+    const found = await t.query(api.catalog.search, { token: await user({ budget: 200 }) });
+    expect(found.applied).toMatchObject({ maxPrice: 200, maxPriceFrom: "profile budget" });
+    expect(found.restaurants.flatMap((r) => r.dishes).every((d) => d.price <= 200)).toBe(true);
+  });
+
+  it("never returns injected text", async () => {
+    const { t, user } = await setup();
+    const { restaurant } = await t.query(api.catalog.menu, { token: await user(), restaurantId: "R007" });
+    expect(restaurant.description).toBe("Desserts restaurant in Bengaluru.");
+  });
+});
+
+it("lets friends add to a shared cart under the host's rules, and nothing more", async () => {
+  const { t, user } = await setup();
+  const token = await user({ diet: "veg" });
+  await t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1 });
+  const share = await t.mutation(api.groups.share, { token, code: "abcdefgh12345678" });
+  const { confirmationId } = await t.mutation(api.orders.preview, { token });
+
+  await t.mutation(api.groups.add, { code: share, name: "Ravi", dishId: DOSA, quantity: 1 });
+  await expect(t.mutation(api.groups.add, { code: share, name: "Ravi", dishId: NONVEG, quantity: 1 })).rejects.toEqual(code("NOT_SAFE_FOR_USER"));
+  expect(await t.query(api.groups.view, { code: share })).toMatchObject({ total: 686 });
+  // The friend's dish came after the host's preview, so the host has to look again.
+  await expect(t.mutation(api.orders.place, { token, confirmationId })).rejects.toEqual(code("CART_CHANGED"));
+});
