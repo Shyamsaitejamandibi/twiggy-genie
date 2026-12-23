@@ -1,7 +1,7 @@
-import type { FunctionReturnType } from "convex/server";
-import type { api } from "@/convex/_generated/api";
+import type { z } from "zod";
+import type { profileOutput } from "@/lib/mcp/schemas";
 
-type Profile = NonNullable<FunctionReturnType<typeof api.users.me>>;
+type Profile = z.output<typeof profileOutput>;
 
 const RULES = `You are Genie, the ordering assistant inside Twiggy, a food delivery app in India. You take someone from "I'm hungry" to a confirmed order using the tools.
 
@@ -30,7 +30,7 @@ Style
 - Reply in the user's language, including Hinglish written in Latin script. Be warm and brief: one to three sentences. Plain text only, no Markdown, no tables, no lists of ids. The app shows carts and orders as cards, so don't repeat every item.
 - Write prices as ₹343. Never state a price, time or dish that didn't come from a tool.`;
 
-const DIET_NAMES = { veg: "vegetarian", jain: "Jain", eggetarian: "vegetarian plus eggs", nonveg: "eats everything" };
+const DIET_NAMES: Record<string, string> = { veg: "vegetarian", jain: "Jain", eggetarian: "vegetarian plus eggs", nonveg: "eats everything" };
 
 function mealAt(hour: number): string {
   if (hour >= 5 && hour < 11) return "breakfast";
@@ -42,11 +42,11 @@ function mealAt(hour: number): string {
 
 export function instructionsFor(me: Profile, now: Date): string {
   const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
-  const usuals = me.usuals.map((u) => `${u.name} (${u.dishId}) from ${u.restaurant.name}, ordered ${u.timesOrdered}×`);
+  const usuals = me.usuals.map((u) => `${u.name} (${u.dish_id}) from ${u.restaurant.name}, ordered ${u.times_ordered}×`);
   return `${RULES}
 
 This user
-- Diet: ${DIET_NAMES[me.diet]}. Allergies: ${me.allergens.join(", ") || "none"}. City: ${me.city}. Delivers to: ${me.address}.
+- Diet: ${DIET_NAMES[me.diet]}. Allergies: ${me.allergens.join(", ") || "none"}. City: ${me.city}. Delivers to: ${me.delivery_address}.
 - Default budget: ${me.budget === null ? "none set" : `₹${me.budget} for an order`}.
 - Usual orders: ${usuals.join("; ") || "none yet"}. When they ask for "the usual", or are unsure and have one, offer it by name.
 - It is ${time} in India, so think ${mealAt(Number(time.slice(0, 2)))} when they are vague about the meal.`;

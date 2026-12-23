@@ -92,6 +92,14 @@ Not run yet.
 - **Cost** is what the AI Gateway charged.
 - **Some intents can't be met by the data.** No open restaurant in Pune sells paneer biryani, no open restaurant in Delhi or Pune sells chicken biryani, and Mumbai and Hyderabad have no dessert at ₹150 or less that suits the profile. "Spice House 7" doesn't exist. For the impossible biryani and dessert requests, success means ordering nothing. For the office order, the scripted user accepts an alternative, so the two confirmations are still tested.
 
+### A failure, and what we changed
+
+Asked for chicken biryani in Delhi, Genie said "biryani places are all closed right now at this hour". Nothing was closed: no restaurant in Delhi sells it. The case had passed, because the score only checked that nothing was ordered.
+
+- **Cause:** `search_restaurants` returned an empty list with no reason, and the model invented one from the late hour in its prompt. The same thing showed up in the Pune biryani and Mumbai dessert cases.
+- **Fix in the product:** an empty search now says which reason applies: only closed restaurants match, the user's diet or allergies rule everything out, or nobody in the city sells it. This lives in the MCP server, so every assistant benefits, not just Genie.
+- **Fix in the eval:** blaming closed restaurants now fails a case when no closed restaurant sells the dish either.
+
 ## Run it locally
 
 You need Node 22 or later, pnpm, a [Convex](https://convex.dev) account and a [Vercel AI Gateway](https://vercel.com/docs/ai-gateway) key.
@@ -108,7 +116,7 @@ pnpm dev
 | --- | --- |
 | `pnpm test` | Safety rules, cart, confirmations, order lifecycle, isolation and Genie's yes check |
 | `pnpm check:mcp [url]` | The contract above, with the official MCP client, against a running server |
-| `pnpm eval [--base url] [--only 1,5]` | Genie, end to end. Needs a running server and spends money. |
+| `pnpm eval [--base url] [--only 1,5]` | Genie, end to end. Needs a running server and spends money. Add `--rpm 4` if your key is rate-limited. |
 
 ## Deploy
 

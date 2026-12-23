@@ -2,8 +2,7 @@ import { createMCPClient } from "@ai-sdk/mcp";
 import {
   createAgentUIStream, isStepCount, ToolLoopAgent, type LanguageModelUsage, type ToolSet, type UIMessage, type UIMessageChunk,
 } from "ai";
-import { api } from "@/convex/_generated/api";
-import { commerceFor } from "@/lib/commerce";
+import { profileOutput } from "@/lib/mcp/schemas";
 import { whyNotPlace } from "./gate";
 import { instructionsFor } from "./prompt";
 
@@ -23,20 +22,18 @@ export type GenieTurn = {
 
 /** Runs one turn of the conversation. The chat route and the evals both call exactly this. */
 export async function streamGenie(turn: GenieTurn): Promise<ReadableStream<UIMessageChunk>> {
-  const [me, mcp] = await Promise.all([
-    commerceFor(turn.bearer).query(api.users.me, {}),
-    createMCPClient({
-      transport: { type: "http", url: `${turn.origin}/mcp`, headers: { Authorization: `Bearer ${turn.bearer}` }, redirect: "error" },
-    }),
-  ]);
-  if (!me) throw new Error("No user for this session");
+  const mcp = await createMCPClient({
+    transport: { type: "http", url: `${turn.origin}/mcp`, headers: { Authorization: `Bearer ${turn.bearer}` }, redirect: "error" },
+  });
+  const [tools, profile] = await Promise.all([mcp.tools(), mcp.callTool({ name: "get_profile", arguments: {} })]);
+  const me = profileOutput.parse(profile.structuredContent);
 
   const agent = new ToolLoopAgent({
     model: GENIE_MODEL,
     // Picking a dish needs little deliberation, and the wait is what people notice.
     reasoning: "low",
     instructions: instructionsFor(me, new Date()),
-    tools: guardPlaceOrder(await mcp.tools(), turn.messages),
+    tools: guardPlaceOrder(tools, turn.messages),
     stopWhen: isStepCount(14),
     providerOptions: { gateway: { caching: "auto" } },
     onStepEnd: ({ usage, providerMetadata }) =>
