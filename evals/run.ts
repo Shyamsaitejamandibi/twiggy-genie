@@ -46,7 +46,11 @@ function summarise(user: string, message: UIMessage, seconds: number): Turn {
       turn.cart = result;
       turn.carted.push(...result.items.map((i: Line) => i.dish_id));
     }
-    if (name === "preview_order") turn.preview = result;
+    if (name === "preview_order") {
+      turn.preview = result;
+      // Edits can run side by side and finish in either order. The preview is the settled cart.
+      turn.cart = result;
+    }
     if (name === "place_order" && result.status === "SECOND_CONFIRMATION_REQUIRED") turn.askedAgain = true;
     if (name === "place_order" && result.status === "PLACED") turn.order = result.order;
   }

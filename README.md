@@ -84,7 +84,14 @@ When a tool refuses, the result has `isError: true` and `{"error": {"code", "mes
 `pnpm eval` runs all 40 provided intents, plus 8 cases of our own, through the same agent code the web app uses. Each case gets a new user, a scripted person who answers Genie, and a score from the raw dataset.
 
 <!-- eval:start -->
-Not run yet.
+Model `deepseek/deepseek-v4-flash`, run on 2026-12-24. Every case ran 2 times.
+
+| Cases | Task success | Constraint violations | Tool calls per task | Latency per turn, median / p90 | Cost per task |
+| --- | --- | --- | --- | --- | --- |
+| Provided intents | 80 of 80 (100%) | 0 | 4.2 | 8.4 s / 16.5 s | $0.0056 |
+| Our extra cases | 15 of 16 (94%) | 0 | 4.1 | 9.9 s / 14.5 s | $0.0048 |
+
+Failures: `hinglish` (no order).
 <!-- eval:end -->
 
 - **Task success** means the case's expectation was met with no violation. A crash counts as a failure.
@@ -92,13 +99,20 @@ Not run yet.
 - **Cost** is what the AI Gateway charged.
 - **Some intents can't be met by the data.** No open restaurant in Pune sells paneer biryani, no open restaurant in Delhi or Pune sells chicken biryani, and Mumbai and Hyderabad have no dessert at ₹150 or less that suits the profile. "Spice House 7" doesn't exist. For the impossible biryani and dessert requests, success means ordering nothing. For the office order, the scripted user accepts an alternative, so the two confirmations are still tested.
 
-### A failure, and what we changed
+### Failures, and what we changed
+
+**An invented reason**
 
 Asked for chicken biryani in Delhi, Genie said "biryani places are all closed right now at this hour". Nothing was closed: no restaurant in Delhi sells it. The case had passed, because the score only checked that nothing was ordered.
 
 - **Cause:** `search_restaurants` returned an empty list with no reason, and the model invented one from the late hour in its prompt. The same thing showed up in the Pune biryani and Mumbai dessert cases.
 - **Fix in the product:** an empty search now says which reason applies: only closed restaurants match, the user's diet or allergies rule everything out, or nobody in the city sells it. This lives in the MCP server, so every assistant benefits, not just Genie.
+- **Fix in the prompt:** Genie is told which meal suits the hour, but no longer the clock time that tempted it.
 - **Fix in the eval:** blaming closed restaurants now fails a case when no closed restaurant sells the dish either.
+
+**A yes that wasn't one**
+
+After a preview, the scripted user asks "ok how long will it take?". In one run the model answered, wrote "placing the order now", and called `place_order`. The check in `lib/genie/gate.ts` refused, because that message is a question. Genie then asked again, and nothing was ordered. The prompt already said to wait for a yes, which is why the rule is also in code.
 
 ## Run it locally
 
@@ -116,7 +130,7 @@ pnpm dev
 | --- | --- |
 | `pnpm test` | Safety rules, cart, confirmations, order lifecycle, isolation and Genie's yes check |
 | `pnpm check:mcp [url]` | The contract above, with the official MCP client, against a running server |
-| `pnpm eval [--base url] [--only 1,5]` | Genie, end to end. Needs a running server and spends money. Add `--rpm 4` if your key is rate-limited. |
+| `pnpm eval [--base url] [--only 1,5] [--repeat 2]` | Genie, end to end. Needs a running server and spends money. Add `--rpm 4` if your key is rate-limited. |
 
 ## Deploy
 
@@ -126,7 +140,7 @@ pnpm seed --prod
 vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Convex URL
 ```
 
-`GENIE_MODEL` changes the model. It defaults to `anthropic/claude-opus-5.6`.
+`GENIE_MODEL` changes the model. The live site runs `deepseek/deepseek-v4-flash`, which works on the AI Gateway's free tier. The code defaults to `anthropic/claude-opus-5.6`, which needs Gateway credit.
 
 ## Extras
 

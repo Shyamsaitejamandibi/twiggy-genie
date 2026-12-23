@@ -80,6 +80,7 @@ export const cartOutput = z.object({
   max_total: z.number().nullable().describe("The spending limit set for this order."),
   avoiding_allergens: z.array(z.string()),
   problems: z.array(z.string()).describe("Anything here must be fixed before ordering."),
+  next_step: z.string().optional(),
 });
 
 export const previewOutput = z.object({

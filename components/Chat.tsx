@@ -10,7 +10,7 @@ import { CartBill } from "./CartBill";
 import { OrderTracker } from "./OrderTracker";
 import { resultOf, ToolTrace } from "./ToolTrace";
 
-const textOf = (message: UIMessage) => message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").trim();
+const textOf = (message: UIMessage) => message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").replaceAll("**", "").trim();
 const toolsOf = (message: UIMessage) => message.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
 
 export function Chat({ initialMessages, suggestions }: { initialMessages: UIMessage[]; suggestions: string[] }) {

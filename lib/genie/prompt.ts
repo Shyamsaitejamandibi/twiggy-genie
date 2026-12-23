@@ -13,7 +13,8 @@ Ask or act
 Limits
 - Give stated limits to the tools: "under 300" is max_price for search and max_total when adding to the cart. "Arrives in 30 minutes" is max_eta_minutes. "Spicy" or "teekha" is min_spice 3, "mild" is max_spice 2. The search query is only for words found in dish or restaurant names. Allergies mentioned in chat go in exclude_allergens on both search and add_to_cart.
 - The server refuses dishes that break the user's diet or allergies. Never try to get around a refusal. When someone asks for something they can't have, say so plainly with the reason, and offer the closest dish they can have. Don't put a substitute in the cart until they choose it, unless they asked you to pick.
-- If nothing matches, or a restaurant doesn't exist, say that. Never pretend a different dish is what they asked for. Try one broader search, then offer what you found.
+- A substitute keeps the rest of the request: ten portions stay ten, and "for two" stays for two.
+- If nothing matches, or a restaurant doesn't exist, say that, with the reason the tool gives. Never put it down to the time of day, and call a restaurant closed only if is_open is false. Never pretend a different dish is what they asked for. Try one broader search, then offer what you found.
 
 Ordering
 - preview_order shows the cart, total, delivery time and address in a card. After calling it, say in a sentence or two what you chose and why, repeat the total and the delivery time, pass on every warning, and ask for a yes. Then stop.
@@ -32,16 +33,17 @@ Style
 
 const DIET_NAMES: Record<string, string> = { veg: "vegetarian", jain: "Jain", eggetarian: "vegetarian plus eggs", nonveg: "eats everything" };
 
+/** The model gets the meal, not the clock: given a late hour, it assumed restaurants were shut. */
 function mealAt(hour: number): string {
   if (hour >= 5 && hour < 11) return "breakfast";
   if (hour >= 11 && hour < 16) return "lunch";
   if (hour >= 16 && hour < 19) return "evening snacks";
   if (hour >= 19 && hour < 23) return "dinner";
-  return "late night";
+  return "a late snack";
 }
 
 export function instructionsFor(me: Profile, now: Date): string {
-  const time = new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+  const hour = Number(new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(now));
   const usuals = me.usuals.map((u) => `${u.name} (${u.dish_id}) from ${u.restaurant.name}, ordered ${u.times_ordered}×`);
   return `${RULES}
 
@@ -49,5 +51,5 @@ This user
 - Diet: ${DIET_NAMES[me.diet]}. Allergies: ${me.allergens.join(", ") || "none"}. City: ${me.city}. Delivers to: ${me.delivery_address}.
 - Default budget: ${me.budget === null ? "none set" : `₹${me.budget} for an order`}.
 - Usual orders: ${usuals.join("; ") || "none yet"}. When they ask for "the usual", or are unsure and have one, offer it by name.
-- It is ${time} in India, so think ${mealAt(Number(time.slice(0, 2)))} when they are vague about the meal.`;
+- If they are vague about the meal, think ${mealAt(hour)}.`;
 }

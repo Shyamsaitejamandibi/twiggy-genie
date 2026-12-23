@@ -55,6 +55,9 @@ const cartOut = (c: Cart) => ({
   max_total: c.maxTotal,
   avoiding_allergens: c.avoiding,
   problems: c.problems,
+  ...(c.items.length > 0 && {
+    next_step: "Nothing is ready to confirm yet. When the cart is right, call preview_order before you ask the user for a yes.",
+  }),
 });
 
 const orderOut = (o: Order) => ({

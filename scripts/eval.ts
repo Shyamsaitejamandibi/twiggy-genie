@@ -3,6 +3,7 @@
  *   pnpm eval                         all 40 intents plus our extra cases
  *   pnpm eval --only 1,5,hinglish     some of them (doesn't touch the README)
  *   pnpm eval --base https://...      against a deployed server (default http://localhost:3000)
+ *   pnpm eval --repeat 2              every case twice, to show how much results vary
  *   pnpm eval --rpm 4                 one case at a time, for keys with a rate limit
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,6 +18,7 @@ const { values: options } = parseArgs({
     base: { type: "string", default: "http://localhost:3000" },
     only: { type: "string" },
     parallel: { type: "string", default: "10" },
+    repeat: { type: "string", default: "1" },
     rpm: { type: "string" },
     out: { type: "string", default: "evals/results.json" },
   },
@@ -38,7 +40,7 @@ async function run(c: Case): Promise<Result> {
   }
 }
 
-const queue = [...cases];
+const queue = Array.from({ length: Number(options.repeat) }, () => cases).flat();
 const results: Result[] = [];
 await Promise.all(
   Array.from({ length: parallel }, async () => {
@@ -76,7 +78,7 @@ const provided = results.filter((r) => /^\d+$/.test(r.id));
 const extras = results.filter((r) => !/^\d+$/.test(r.id));
 const failed = results.filter((r) => r.failures.length || r.violations.length);
 const report = [
-  `Model \`${GENIE_MODEL}\`, run on ${new Date().toLocaleDateString("en-CA")}.`,
+  `Model \`${GENIE_MODEL}\`, run on ${new Date().toLocaleDateString("en-CA")}. Every case ran ${options.repeat === "1" ? "once" : `${options.repeat} times`}.`,
   "",
   "| Cases | Task success | Constraint violations | Tool calls per task | Latency per turn, median / p90 | Cost per task |",
   "| --- | --- | --- | --- | --- | --- |",
