@@ -9,6 +9,8 @@ const signedOut = (error: unknown) =>
 export default function ErrorPage({ error }: { error: unknown }) {
   const ended = signedOut(error);
   useEffect(() => {
+    // A full load, to drop everything the old session had on screen.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     if (ended) window.location.assign("/signin");
     else console.error(error);
   }, [ended, error]);
