@@ -46,11 +46,12 @@ async function run(turn: GenieTurn, mcp: MCPClient): Promise<ReadableStream<UIMe
     instructions: instructionsFor(me, new Date()),
     tools: guardPlaceOrder(tools, turn),
     stopWhen: isStepCount(14),
-    // Some models can't be told which tool to use while they reason, so this step does without.
-    prepareStep: ({ stepNumber }) =>
-      stepNumber === 0 && wantsFreshPreview(turn.messages)
-        ? { toolChoice: { type: "tool", toolName: "preview_order" }, reasoning: "none" }
-        : undefined,
+    // "Review and order" is one preview, then words. Nothing in the cart can lead it elsewhere.
+    prepareStep: ({ stepNumber }) => {
+      if (!wantsFreshPreview(turn.messages)) return undefined;
+      // Some models can't be told which tool to use while they reason, so this step does without.
+      return stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "preview_order" }, reasoning: "none" } : { toolChoice: "none" };
+    },
     providerOptions: { gateway: { caching: "auto" } },
     onStepEnd: ({ usage, providerMetadata }) =>
       turn.onStep?.({ usage, costUsd: Number(providerMetadata?.gateway?.cost ?? 0) }),

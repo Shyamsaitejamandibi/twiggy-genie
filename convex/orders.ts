@@ -122,6 +122,7 @@ export const place = mutation({
       etaMinutes,
       status: "PLACED",
       history: [{ status: "PLACED", at: now }],
+      shareCode: cart.shareCode,
     });
     await ctx.db.patch("confirmations", confirmation._id, { orderId });
     await ctx.db.patch("carts", cart._id, { ...EMPTY_CART, version: cart.version + 1 });

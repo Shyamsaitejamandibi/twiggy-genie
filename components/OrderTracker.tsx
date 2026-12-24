@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { messageOf } from "@/lib/errors";
 
-const STEPS = [
+export const STEPS = [
   ["PLACED", "Order sent"],
   ["ACCEPTED", "Restaurant accepted"],
   ["PREPARING", "Being cooked"],
@@ -30,7 +30,7 @@ export function OrderTracker({ orderId }: { orderId: string }) {
         <h2 className="text-lg">{order.restaurant.name}</h2>
         <span className="font-semibold tabular-nums">₹{order.total}</span>
       </div>
-      <p className="text-ink-soft">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}</p>
+      <p className="text-ink-soft">{order.items.map((i) => `${i.quantity} × ${i.name}${i.addedBy ? ` for ${i.addedBy}` : ""}`).join(", ")}</p>
       {cancelled ? (
         <p className="mt-3 font-semibold text-beet">Cancelled. You won&apos;t be charged.</p>
       ) : (

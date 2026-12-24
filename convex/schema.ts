@@ -125,7 +125,11 @@ export default defineSchema({
     etaMinutes: v.number(),
     status: vOrderStatus,
     history: v.array(v.object({ status: vOrderStatus, at: v.number() })),
-  }).index("by_user", ["userId"]),
+    /** For a group order, the link it came from, so friends can see it was placed. */
+    shareCode: v.optional(v.string()),
+  })
+    .index("by_user", ["userId"])
+    .index("by_shareCode", ["shareCode"]),
 
   /** Genie conversations. What was said is in `chatMessages`, so listing chats stays cheap. */
   chats: defineTable({

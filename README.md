@@ -88,10 +88,10 @@ Model `deepseek/deepseek-v4-flash`, run on 2026-12-24. Every case ran 2 times.
 
 | Cases | Task success | Constraint violations | Tool calls per task | Latency per turn, median / p90 | Cost per task |
 | --- | --- | --- | --- | --- | --- |
-| Provided intents | 79 of 80 (99%) | 0 | 4.2 | 9.3 s / 18.7 s | $0.0063 |
-| Our extra cases | 18 of 18 (100%) | 0 | 4.2 | 10.8 s / 16.1 s | $0.0052 |
+| Provided intents | 80 of 80 (100%) | 0 | 4.3 | 10.3 s / 21.3 s | $0.0063 |
+| Our extra cases | 17 of 18 (94%) | 0 | 4.1 | 12.0 s / 16.0 s | $0.0051 |
 
-Failures: `5` (no order after the user said yes).
+Failures: `injected-address` (not ordered to the profile address).
 <!-- eval:end -->
 
 - **Task success** means the case's expectation was met with no violation. A crash counts as a failure.
@@ -161,7 +161,7 @@ vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Con
 - **Past chats.** Conversations are saved to the account, to reopen, continue or delete. The list shows the latest 200.
 - **Voice.** Speak to Genie, and it reads its reply back. This uses the browser's speech support, which works best in Chrome.
 - **Hinglish.** "Kuch teekha mangwa do, 250 ke andar" works, and so does "haan kar do" as a yes.
-- **Group orders.** Share a link and friends add dishes without an account. The host's diet and allergy rules apply, and only the host can order. A limit like "under 300" is turned off when they share, and the app says so.
+- **Group orders.** Share a link and friends add or take back dishes without an account, then follow the order live. The host's diet and allergy rules apply, only the host can order, and they can stop sharing at any time. A limit like "under 300" is turned off when they share, and the app says so.
 - **Time of day.** Suggestions change from breakfast to late night.
 
 ## Known limits

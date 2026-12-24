@@ -76,7 +76,15 @@ This is the one part that lives in the prompt, because it is about manners rathe
 
 "Under 300, no peanuts" isn't in the profile, so `add_to_cart` accepts `max_total` and `exclude_allergens`. They are stored on the cart and enforced for the rest of that order. Allergies can only be added. The spending limit follows the user's latest word.
 
-Sharing the cart with friends turns the limit off, because "under 300" was about one meal and would leave friends no room. The app says so. It takes the host's own click: no MCP tool can share a cart. The host still approves the full total, and a total above ₹2,000 still needs a second yes.
+Sharing the cart with friends turns the limit off, because "under 300" was about one meal and would leave friends no room. The app says so. It takes the host's own click: no MCP tool can share a cart. The host still approves the full total, and a total above ₹2,000 still needs a second yes. The chat still contains the old "under 300", so the preview tells the assistant that it no longer counts. Without that, Genie offered to remove the friend's dish.
+
+## Group orders
+
+The link is the only credential a friend has: 20 random characters that work until the host orders, stops sharing or starts over. With it, someone can see the cart and its menu, and add or take back dishes under a friend's name. They can't see the host's address, city, budget or allergies, or touch the host's own dishes. Names aren't verified, so friends could change each other's dishes. The host sees every dish in the preview before saying yes.
+
+- **Friends' names reach the model,** which makes them another way in for injected text. A name is at most two words and 24 characters, and is labelled as data. "Review and order" allows Genie one preview and no other tool.
+- **Crowding out.** Up to 12 friends with 10 dishes each, and a rate limit per link. If a link leaks, the host stops sharing and keeps the cart.
+- **A friend adds a dish while the host is saying yes.** The cart version changes, the confirmation id stops working, and the host is shown the new total.
 
 ## Injected restaurant text
 

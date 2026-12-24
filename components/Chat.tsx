@@ -182,7 +182,7 @@ function Reply({ message, working, canConfirm, onSay }: {
           <h2 className="text-lg">{preview.restaurant.name}</h2>
           <ul className="mt-2">
             {preview.items.map((item) => (
-              <li key={`${item.dish_id}-${item.added_by}`} className="flex justify-between gap-4">
+              <li key={`${item.dish_id}-${item.added_by ?? ""}`} className="flex justify-between gap-4">
                 <span>{item.quantity} × {item.name}{item.added_by && ` for ${item.added_by}`}</span>
                 <span className="tabular-nums">₹{item.line_total}</span>
               </li>
