@@ -8,24 +8,27 @@ import { api } from "@/convex/_generated/api";
 import { convexAuthNextjsAccessToken } from "@/lib/convexAuth";
 import { suggestionsFor } from "@/lib/suggestions";
 
-export default function Home() {
+export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <div className="flex h-dvh flex-col">
       <Header />
       <Suspense>
-        <Conversation />
+        <Conversation searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Conversation() {
+/** `/` opens the latest chat, `/?chat=<key>` a particular one and `/?chat=new` a blank one. */
+async function Conversation({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
+  const { chat: wanted } = await searchParams;
   const token = await convexAuthNextjsAccessToken();
   if (!token) redirect("/signin");
   const [me, chat] = await Promise.all([
     fetchQuery(api.users.me, {}, { token }),
-    fetchQuery(api.chats.load, {}, { token }),
+    fetchQuery(api.chats.load, typeof wanted === "string" ? { chat: wanted } : {}, { token }),
   ]);
   if (!me?.onboarded) redirect("/profile");
-  return <Chat initialMessages={JSON.parse(chat) as UIMessage[]} suggestions={suggestionsFor(me, new Date())} />;
+  const open = chat && { key: chat.key, messages: JSON.parse(chat.messages) as UIMessage[] };
+  return <Chat initial={open} suggestions={suggestionsFor(me, new Date())} />;
 }

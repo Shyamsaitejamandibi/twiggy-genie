@@ -158,6 +158,7 @@ vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Con
 - **Streaming with a readable trace.** Each step reads like "Searched for spice 3 or more, under ₹300. 12 restaurants found". The raw call is one click away.
 - **Live tracking.** Order status is pushed into the chat over Convex's WebSocket.
 - **Memory.** Genie knows the dishes you order most and offers them, if they are still safe and available.
+- **Past chats.** Every conversation is saved to the account, to reopen, continue or delete.
 - **Voice.** Speak to Genie, and it reads its reply back. This uses the browser's speech support, which works best in Chrome.
 - **Hinglish.** "Kuch teekha mangwa do, 250 ke andar" works, and so does "haan kar do" as a yes.
 - **Group orders.** Share a link and friends add dishes without an account. The host's diet and allergy rules apply, and only the host can order.

@@ -125,11 +125,19 @@ export default defineSchema({
     history: v.array(v.object({ status: vOrderStatus, at: v.number() })),
   }).index("by_user", ["userId"]),
 
-  /** One Genie conversation per user. Messages are AI SDK UIMessages, serialised. */
+  /** Genie conversations. Messages are AI SDK UIMessages, serialised. */
   chats: defineTable({
     userId: v.id("users"),
+    /** Chosen by the browser, so a chat has a name before its first reply. Only unique per user. */
+    key: v.string(),
+    /** The user's first message, shortened. */
+    title: v.string(),
     messages: v.string(),
     /** The newest turn: the id of the user's last message. */
-    turn: v.optional(v.string()),
-  }).index("by_user", ["userId"]),
+    turn: v.string(),
+    /** When that turn began. */
+    updatedAt: v.number(),
+  })
+    .index("by_user_key", ["userId", "key"])
+    .index("by_user_updated", ["userId", "updatedAt"]),
 });

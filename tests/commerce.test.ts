@@ -301,22 +301,55 @@ it("lets friends add to a shared cart under the host's rules, and nothing more",
   await expect(t.mutation(api.groups.add, { code: link, name: "Ravi", dishId: DOSA, quantity: 1 })).rejects.toEqual(code("GROUP_CLOSED"));
 });
 
-it("gives the conversation to the newest message, so an older turn can't save or order", async () => {
-  const { t, user } = await setup();
-  const me = await asWebUser(t, await user());
-  const texts = (json: string) => JSON.parse(json).map((m: { parts: { text: string }[] }) => m.parts[0].text);
+describe("chats", () => {
+  const texts = (chat: { messages: string } | null) => JSON.parse(chat!.messages).map((m: { parts: { text: string }[] }) => m.parts[0].text);
+  const [A, B] = ["chat-aaaa", "chat-bbbb"];
 
-  await me.mutation(api.chats.beginTurn, { turn: "a", text: "yes" });
-  const second = await me.mutation(api.chats.beginTurn, { turn: "b", text: "no, don't" });
-  expect(texts(second)).toEqual(["yes", "no, don't"]);
-  expect(await me.query(api.chats.isLatest, { turn: "a" })).toBe(false);
-  expect(await me.query(api.chats.isLatest, { turn: "b" })).toBe(true);
+  it("gives a chat to its newest message, so an older turn can't save or order", async () => {
+    const { t, user } = await setup();
+    const me = await asWebUser(t, await user());
+    await me.mutation(api.chats.beginTurn, { chat: A, turn: "a", text: "yes" });
+    vi.advanceTimersByTime(1000);
+    const second = await me.mutation(api.chats.beginTurn, { chat: A, turn: "b", text: "no, don't" });
+    expect(await me.query(api.chats.isLatest, { turn: "a" })).toBe(false);
+    expect(await me.query(api.chats.isLatest, { turn: "b" })).toBe(true);
 
-  await me.mutation(api.chats.save, { turn: "a", messages: "[]" });
-  expect(texts(await me.query(api.chats.load, {}))).toEqual(["yes", "no, don't"]);
+    await me.mutation(api.chats.save, { chat: A, turn: "a", messages: "[]" });
+    expect(texts(await me.query(api.chats.load, { chat: A }))).toEqual(["yes", "no, don't"]);
 
-  // A turn still running when the chat is cleared must not bring it back.
-  await me.mutation(api.chats.clear, {});
-  await me.mutation(api.chats.save, { turn: "b", messages: second });
-  expect(await me.query(api.chats.load, {})).toBe("[]");
+    // A turn still running when the chat is deleted must not bring it back.
+    await me.mutation(api.chats.remove, { chat: A });
+    await me.mutation(api.chats.save, { chat: A, turn: "b", messages: second });
+    expect(await me.query(api.chats.load, { chat: A })).toBeNull();
+  });
+
+  it("keeps past chats, newest first, and a message in one takes back a yes in another", async () => {
+    const { t, user } = await setup();
+    const me = await asWebUser(t, await user());
+    expect(await me.query(api.chats.load, {})).toBeNull();
+    await me.mutation(api.chats.beginTurn, { chat: A, turn: "a", text: "dosa" });
+    vi.advanceTimersByTime(1000);
+    const other = await me.mutation(api.chats.beginTurn, { chat: B, turn: "b", text: "biryani" });
+    expect((await me.query(api.chats.list, {})).map((c) => c.title)).toEqual(["biryani", "dosa"]);
+    expect(await me.query(api.chats.load, {})).toEqual({ key: B, messages: other });
+    expect(await me.query(api.chats.isLatest, { turn: "a" })).toBe(false);
+
+    // The older chat's reply is still saved: only its right to order is gone.
+    await me.mutation(api.chats.save, { chat: A, turn: "a", messages: JSON.stringify([{ role: "user", parts: [{ text: "dosa, saved" }] }]) });
+    expect(texts(await me.query(api.chats.load, { chat: A }))).toEqual(["dosa, saved"]);
+    vi.advanceTimersByTime(1000);
+    await me.mutation(api.chats.beginTurn, { chat: A, turn: "c", text: "idli" });
+    expect((await me.query(api.chats.list, {})).map((c) => c.title)).toEqual(["dosa", "biryani"]);
+  });
+
+  it("keeps chats private, even when two people pick the same key", async () => {
+    const { t, user } = await setup();
+    const [me, you] = [await asWebUser(t, await user()), await asWebUser(t, await user())];
+    await me.mutation(api.chats.beginTurn, { chat: A, turn: "a", text: "mine" });
+    expect(await you.query(api.chats.load, { chat: A })).toBeNull();
+    await you.mutation(api.chats.remove, { chat: A });
+    await you.mutation(api.chats.beginTurn, { chat: A, turn: "z", text: "yours" });
+    expect(texts(await me.query(api.chats.load, { chat: A }))).toEqual(["mine"]);
+    expect(await you.query(api.chats.list, {})).toHaveLength(1);
+  });
 });

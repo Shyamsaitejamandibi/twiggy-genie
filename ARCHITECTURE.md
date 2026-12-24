@@ -60,7 +60,7 @@ Above ₹2,000, or over the user's budget, the first id only buys a second quest
 - the id was shown in an earlier turn, so the user has replied since,
 - the reply is about the order: it answers the preview directly, or says so ("place the order"). A bare "ok" after a chat about desserts isn't enough,
 - that reply is a yes and nothing else. "Yes, but make it two" and "yes if it comes by 8" are not, and
-- no newer message has arrived, for example "no, don't" from another tab.
+- no newer message has arrived, for example "no, don't" from another tab or chat.
 
 The gate reads the conversation from our database, not from the chat request. That guards against a confused model, not against the account's owner, who could edit their own history and only fool themselves. If the gate is wrong, it is wrong in the safe direction: the user is asked once more.
 

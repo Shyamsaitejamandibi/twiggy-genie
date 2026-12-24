@@ -7,7 +7,7 @@ import { streamGenie } from "@/lib/genie/agent";
 
 export const maxDuration = 120;
 
-const body = z.object({ text: z.string().trim().min(1).max(1000) });
+const body = z.object({ chat: z.string(), text: z.string().trim().min(1).max(1000) });
 
 export async function POST(request: Request) {
   const parsed = body.safeParse(await request.json().catch(() => null));
@@ -16,12 +16,13 @@ export async function POST(request: Request) {
   if (!bearer) return new Response("Your session has ended. Sign in again.", { status: 401 });
 
   const commerce = commerceFor(bearer);
+  const { chat, text } = parsed.data;
   const turn = generateId();
   let messages: UIMessage[];
   try {
     // The conversation comes from our database, not from this request. The confirmation gate
     // reads it to decide whether the user really saw a preview.
-    messages = JSON.parse(await commerce.mutation(api.chats.beginTurn, { turn, text: parsed.data.text }));
+    messages = JSON.parse(await commerce.mutation(api.chats.beginTurn, { chat, turn, text }));
   } catch (error) {
     const refusal = toRefusal(error);
     return new Response(refusal.message, { status: refusal.code === "RATE_LIMITED" ? 429 : 500 });
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
       // Stop in the app ends the request, and that has to end the work too.
       abortSignal: request.signal,
       isLatest: () => commerce.query(api.chats.isLatest, { turn }),
-      onEnd: async (all) => void (await commerce.mutation(api.chats.save, { turn, messages: JSON.stringify(all) })),
+      onEnd: async (all) => void (await commerce.mutation(api.chats.save, { chat, turn, messages: JSON.stringify(all) })),
     });
     return createUIMessageStreamResponse({ stream });
   } catch (error) {

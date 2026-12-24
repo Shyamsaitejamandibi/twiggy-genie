@@ -2,33 +2,40 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type DynamicToolUIPart, type UIMessage } from "ai";
-import { useMutation, useQuery } from "convex/react";
+import { useConvex, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { messageOf } from "@/lib/errors";
 import { speak, stopSpeaking, useVoice } from "@/lib/useVoice";
 import { CartBill } from "./CartBill";
 import { OrderTracker } from "./OrderTracker";
+import { PastChats } from "./PastChats";
 import { resultOf, ToolTrace } from "./ToolTrace";
 
 const textOf = (message: UIMessage) => message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").replaceAll("**", "").trim();
 const toolsOf = (message: UIMessage) => message.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
 
-export function Chat({ initialMessages, suggestions }: { initialMessages: UIMessage[]; suggestions: string[] }) {
+/** Keeps the address in step without a page load, so a refresh reopens the same chat. */
+const showInAddress = (key: string | null) => window.history.replaceState(null, "", `/?chat=${key ?? "new"}`);
+
+export function Chat({ initial, suggestions }: { initial: { key: string; messages: UIMessage[] } | null; suggestions: string[] }) {
+  /** Null until the first message of a new chat. */
+  const [chatKey, setChatKey] = useState(initial?.key ?? null);
+  const [listOpen, setListOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const spoken = useRef(false);
   const end = useRef<HTMLDivElement>(null);
-  const clearChat = useMutation(api.chats.clear);
+  const convex = useConvex();
   const cart = useQuery(api.carts.view, {});
 
   const { messages, sendMessage, setMessages, status, error, stop, clearError } = useChat({
-    messages: initialMessages,
+    messages: initial?.messages,
     transport: new DefaultChatTransport({
       api: "/api/chat",
       // The server keeps the conversation, so only the new message goes up.
-      prepareSendMessagesRequest: ({ messages: all }) => ({ body: { text: textOf(all[all.length - 1]) } }),
+      prepareSendMessagesRequest: ({ messages: all, body }) => ({ body: { ...body, text: textOf(all[all.length - 1]) } }),
     }),
     onFinish: ({ message }) => {
       if (spoken.current) speak(textOf(message));
@@ -44,7 +51,34 @@ export function Chat({ initialMessages, suggestions }: { initialMessages: UIMess
     setNotice(null);
     setDraft("");
     setCartOpen(false);
-    void sendMessage({ text: text.trim() });
+    const chat = chatKey ?? crypto.randomUUID();
+    if (!chatKey) show(chat);
+    void sendMessage({ text: text.trim() }, { body: { chat } });
+  }
+
+  function show(key: string | null) {
+    setChatKey(key);
+    showInAddress(key);
+  }
+
+  function startNew() {
+    stopSpeaking();
+    clearError();
+    setNotice(null);
+    setMessages([]);
+    show(null);
+  }
+
+  async function openChat(key: string) {
+    try {
+      const chat = await convex.query(api.chats.load, { chat: key });
+      startNew();
+      if (!chat) return setNotice("That chat was deleted.");
+      setMessages(JSON.parse(chat.messages));
+      show(key);
+    } catch (e) {
+      setNotice(messageOf(e));
+    }
   }
 
   const voice = useVoice({ onText: setDraft, onDone: (text) => send(text, true), onError: setNotice });
@@ -123,31 +157,24 @@ export function Chat({ initialMessages, suggestions }: { initialMessages: UIMess
             )}
           </div>
           <div className="flex min-h-11 items-center justify-between">
-            {messages.length > 0 ? (
-              <button
-                type="button"
-                className="link cursor-pointer"
-                disabled={busy}
-                onClick={async () => {
-                  stopSpeaking();
-                  clearError();
-                  try {
-                    await clearChat({});
-                    setMessages([]);
-                  } catch (e) {
-                    setNotice(messageOf(e));
-                  }
-                }}
-              >
-                Start a new chat
-              </button>
-            ) : <span />}
+            <div className="flex gap-5">
+              <button type="button" className="link cursor-pointer" disabled={busy} onClick={() => setListOpen(true)}>Past chats</button>
+              {messages.length > 0 && <button type="button" className="link cursor-pointer" disabled={busy} onClick={startNew}>New chat</button>}
+            </div>
             <button type="button" className="link cursor-pointer lg:hidden" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}>
               {cartOpen ? "Hide the cart" : cart?.itemCount ? `Cart, ₹${cart.total}` : "Cart"}
             </button>
           </div>
         </form>
         {cartOpen && <div className="max-h-[50dvh] shrink-0 overflow-y-auto px-4 pb-4 sm:px-6 lg:hidden"><CartBill onCheckout={checkout} busy={busy} /></div>}
+        {listOpen && (
+          <PastChats
+            openKey={chatKey}
+            onOpen={openChat}
+            onDeleted={(key) => key === chatKey && startNew()}
+            onClose={() => setListOpen(false)}
+          />
+        )}
       </main>
       <aside className="hidden overflow-y-auto pb-6 lg:block">
         <CartBill onCheckout={checkout} busy={busy} />
