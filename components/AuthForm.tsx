@@ -48,7 +48,14 @@ export function AuthForm({ mode }: { mode: "signin" | "signup" }) {
         <h1 className="mt-6 text-5xl sm:text-6xl">Say what you want. Eat it soon.</h1>
         <p className="mt-4 max-w-md">Tell Genie “something spicy under ₹300, no peanuts” and it finds the dish, checks it&apos;s safe for you, and orders when you say yes. Works from Claude and other assistants too.</p>
       </div>
-      <form action={submit} className="bill px-6 pt-8 pb-6">
+      {/* onSubmit rather than action, because React resets uncontrolled fields after an action. */}
+      <form
+        className="bill px-6 pt-8 pb-6"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit(new FormData(e.currentTarget));
+        }}
+      >
         <h2 className="text-2xl">{isNew ? "Create your account" : "Sign in"}</h2>
         <label className="mt-5 block">
           Username

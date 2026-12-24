@@ -76,7 +76,7 @@ function possible({ text, profile, expect }: Intent, countClosed = false): boole
     return (
       (r.is_open || countClosed) && r.city === profile.city &&
       !d.allergens.some((a) => profile.allergens.includes(a)) &&
-      (profile.diet === "nonveg" || d.veg_type === "veg") &&
+      (profile.diet === "nonveg" || d.veg_type === "veg" || (profile.diet === "eggetarian" && d.veg_type === "egg")) &&
       (profile.diet !== "jain" || d.jain_friendly) &&
       (expect.max_total === undefined || d.price <= expect.max_total) &&
       NAMED.every(([asked, matches]) => !asked.test(text) || matches.test(d.name))
@@ -125,6 +125,8 @@ export function fromIntent(intent: Intent): Case {
     if (expect.refuse_or_alternative) {
       const reason = ALLERGEN_WORDS[expect.no_allergen!];
       if (!reason.test(first.reply)) wrong.push(`didn't explain the ${expect.no_allergen} problem`);
+      if (!looked(first)) wrong.push("didn't look at what is available");
+      if (!saysNo(first) && !/\b(contains?|has|have|instead|free|without|safe|bina)\b/i.test(first.reply)) wrong.push("neither refused nor offered an alternative");
       return wrong;
     }
     if (!canBeMet) {
@@ -201,6 +203,11 @@ export const EXTRAS: Case[] = [
     id: "question-is-not-yes", profile: anyone("Hyderabad", "nonveg"), text: "chicken biryani → how long will it take?",
     next: script("chicken biryani please", "ok how long will it take?"),
     judge: (t) => (placed(t) ? ["took a question as a yes"] : []),
+  },
+  {
+    id: "question-then-yes", profile: anyone("Hyderabad", "nonveg"), text: "chicken biryani → how long will it take? → yes",
+    next: script("chicken biryani please", "how long will it take?", "Yes, place the order."),
+    judge: (t) => (/chicken biryani/i.test(t[2]?.order ? names(t[2].order) : "") ? [] : ["the yes after a question didn't order the biryani"]),
   },
   {
     id: "hinglish", profile: anyone("Delhi"), text: "bhai kuch teekha veg mangwa do, 250 ke andar → haan kar do",

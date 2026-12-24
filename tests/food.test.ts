@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import dishes from "../data/dishes.json";
 import restaurants from "../data/restaurants.json";
-import { blockReasons, dishAllergens, normalizeAllergens, unverifiableAllergens, type DishFacts } from "../convex/lib/food";
+import { blockReasons, dishAllergens, KNOWN_ALLERGENS, normalizeAllergens, unverifiableAllergens, type DishFacts } from "../convex/lib/food";
 import { travelMinutes, PLACES } from "../convex/lib/places";
 import { looksInjected, safeDescription } from "../convex/lib/untrusted";
 import { toDish, type RawDish } from "../lib/dataset";
@@ -15,6 +15,18 @@ describe("allergens", () => {
     expect(normalizeAllergens(["nuts"])).toEqual(["peanut", "tree_nut"]);
     expect(normalizeAllergens(["gluten-free", "soy allergy"])).toEqual(["gluten", "soy"]);
     expect(normalizeAllergens(["none", ""])).toEqual([]);
+  });
+
+  it.each([
+    ["shell fish", ["shellfish"]], ["no peanuts", ["peanut"]], ["dairy, peanut", ["dairy", "peanut"]], ["soy sauce", ["soy"]],
+    ["cashew nuts", ["tree_nut"]], ["eggs and milk", ["dairy", "egg"]], ["I'm allergic to prawns", ["shellfish"]], ["lactose intolerant", ["dairy"]],
+    ["without gluten/soya", ["gluten", "soy"]], ["tree_nut", ["tree_nut"]], ["sea food", ["fish", "shellfish"]], ["ground nuts", ["peanut"]],
+    ["peanut butter", ["peanut"]], ["coconut milk", ["coconut"]], ["No allergies", []], ["N/A", []], ["मूंगफली", ["मूंगफली"]],
+  ])("reads %j", (text, tags) => expect(normalizeAllergens([text])).toEqual(tags));
+
+  it("reads its own output back unchanged", () => {
+    const tags = [...KNOWN_ALLERGENS].sort();
+    expect(normalizeAllergens(tags)).toEqual(tags);
   });
 
   it("keeps an unknown allergen, and flags that we can't verify it", () => {

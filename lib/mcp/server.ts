@@ -40,8 +40,14 @@ const cannotVerify = (allergens: string[]) =>
 
 /** The actual reason a search came back empty. Left to guess, models make one up. */
 function whyNothing(found: Search): string {
-  if (found.closedMatches) return "The only matches are at restaurants that are closed.";
-  if (found.hidden.length) return "Dishes match, but the user's diet or allergies rule out every one. See hidden_matches.";
+  const reasons: string[] = [];
+  if (found.cheapestOverLimit !== null) {
+    const limit = `₹${found.applied.maxPrice} ${found.applied.maxPriceFrom === "request" ? "limit" : "default budget in the user's profile"}`;
+    reasons.push(`The cheapest dish that otherwise matches costs ₹${found.cheapestOverLimit}, over the ${limit}.`);
+  }
+  if (found.closedMatches) reasons.push("Some dishes match, but only at restaurants that are closed.");
+  if (found.hidden.length) reasons.push("Some dishes match, but the user's diet or allergies rule them out. See hidden_matches.");
+  if (reasons.length) return reasons.join(" ");
   return `No restaurant in ${found.city} sells anything that fits these filters.`;
 }
 
@@ -115,7 +121,7 @@ export function registerTools(server: McpServer) {
       "notes to explain why, then try a broader search for an alternative.",
     input: z.object({
       query: z.string().max(100).optional().describe("Words from a dish or restaurant name, e.g. 'paneer biryani'. Every word must match. Leave out for a broad search."),
-      cuisine: z.enum(["Biryani", "Chinese", "Desserts", "Healthy", "North Indian", "Seafood", "South Indian", "Street Food"]).optional(),
+      cuisine: z.string().max(40).optional().describe("One of Biryani, Chinese, Desserts, Healthy, North Indian, Seafood, South Indian, Street Food"),
       veg_only: z.boolean().optional(),
       max_price: z.number().positive().optional().describe("Highest price for one dish, in rupees"),
       min_rating: z.number().min(0).max(5).optional().describe("Lowest restaurant rating"),

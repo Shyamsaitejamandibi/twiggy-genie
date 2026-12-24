@@ -5,6 +5,7 @@ import { DefaultChatTransport, type DynamicToolUIPart, type UIMessage } from "ai
 import { useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { messageOf } from "@/lib/errors";
 import { speak, stopSpeaking, useVoice } from "@/lib/useVoice";
 import { CartBill } from "./CartBill";
 import { OrderTracker } from "./OrderTracker";
@@ -128,8 +129,14 @@ export function Chat({ initialMessages, suggestions }: { initialMessages: UIMess
                 className="link cursor-pointer"
                 disabled={busy}
                 onClick={async () => {
-                  await clearChat({});
-                  setMessages([]);
+                  stopSpeaking();
+                  clearError();
+                  try {
+                    await clearChat({});
+                    setMessages([]);
+                  } catch (e) {
+                    setNotice(messageOf(e));
+                  }
                 }}
               >
                 Start a new chat
@@ -139,8 +146,8 @@ export function Chat({ initialMessages, suggestions }: { initialMessages: UIMess
               {cartOpen ? "Hide the cart" : cart?.itemCount ? `Cart, ₹${cart.total}` : "Cart"}
             </button>
           </div>
-          {cartOpen && <div className="max-h-[50dvh] overflow-y-auto lg:hidden"><CartBill onCheckout={checkout} busy={busy} /></div>}
         </form>
+        {cartOpen && <div className="max-h-[50dvh] shrink-0 overflow-y-auto px-4 pb-4 sm:px-6 lg:hidden"><CartBill onCheckout={checkout} busy={busy} /></div>}
       </main>
       <aside className="hidden overflow-y-auto pb-6 lg:block">
         <CartBill onCheckout={checkout} busy={busy} />
@@ -181,6 +188,7 @@ function Reply({ message, working, canConfirm, onSay }: {
         </section>
       )}
       {text && <p className="max-w-prose whitespace-pre-wrap">{text}</p>}
+      {!text && !working && !preview && !placing && <p className="text-ink-soft">Genie stopped before finishing. Say “go on” to continue.</p>}
       {placing?.order && <OrderTracker orderId={placing.order.order_id} />}
       {canConfirm && (preview || askAgain) && !placing?.order && (
         <div className="flex gap-2">

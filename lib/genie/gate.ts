@@ -6,8 +6,10 @@ import { isToolUIPart, type UIMessage } from "ai";
  * The MCP server guarantees that a confirmation id is real, fresh and matches the cart. It
  * can't know whether a person agreed, because a model could call preview_order and place_order
  * back to back. Genie can know: it sees the conversation. So place_order runs only when
- *   1. the id was shown in an earlier turn, meaning the user has replied since, and
- *   2. that reply is a plain yes.
+ *   1. the id was shown in an earlier turn, meaning the user has replied since,
+ *   2. that reply is a plain yes, and
+ *   3. it is a yes to the order: it answers the preview directly, or it says "place the order".
+ *      After a chat about desserts, "ok" could mean anything.
  * A false "no" costs one more question. A false "yes" costs a wrong order.
  */
 const YES = [
@@ -33,27 +35,39 @@ export function isPlainYes(text: string): boolean {
 export const textOf = (message: UIMessage | undefined) =>
   message?.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ").trim() ?? "";
 
-/** Confirmation ids that appeared in tool results in these messages. */
-export function confirmationIdsIn(messages: UIMessage[]): Set<string> {
-  const ids = new Set<string>();
-  for (const message of messages) {
-    for (const part of message.parts) {
-      if (!isToolUIPart(part) || part.state !== "output-available") continue;
-      const id = (part.output as { structuredContent?: { confirmation_id?: unknown } } | null)?.structuredContent?.confirmation_id;
-      if (typeof id === "string") ids.add(id);
-    }
-  }
-  return ids;
+/** Confirmation ids that appeared in a reply's tool results. */
+function confirmationIdsIn(message: UIMessage | undefined): string[] {
+  if (message?.role !== "assistant") return [];
+  return message.parts.flatMap((part) => {
+    if (!isToolUIPart(part) || part.state !== "output-available") return [];
+    const id = (part.output as { structuredContent?: { confirmation_id?: unknown } } | null)?.structuredContent?.confirmation_id;
+    return typeof id === "string" ? [id] : [];
+  });
 }
 
 /** Null if the order may go through, otherwise what to tell the model. */
 export function whyNotPlace(messages: UIMessage[], confirmationId: unknown): string | null {
   const lastUser = messages.findLastIndex((m) => m.role === "user");
-  if (typeof confirmationId !== "string" || !confirmationIdsIn(messages.slice(0, lastUser)).has(confirmationId)) {
+  const shown = messages.slice(0, lastUser).findLastIndex((m) => typeof confirmationId === "string" && confirmationIdsIn(m).includes(confirmationId));
+  if (shown === -1) {
     return "Not placed: the user hasn't replied since this preview. Show them the order and ask for a yes, then end your turn.";
   }
-  if (!isPlainYes(textOf(messages[lastUser]))) {
+  const reply = textOf(messages[lastUser]);
+  if (!isPlainYes(reply)) {
     return "Not placed: the user's last message isn't a clear yes. Deal with what they said, then ask them to reply yes to confirm.";
+  }
+  if (shown !== lastUser - 1 && !/\b(place|order|confirm)/i.test(reply)) {
+    return "Not placed: that yes may be about something said after the preview. Call preview_order, show them the order again, ask for a yes, then end your turn.";
   }
   return null;
 }
+
+/**
+ * Drops tool calls that never finished, which is what pressing Stop leaves behind. Models
+ * reject a history that has a call without a result, so one would break every later turn.
+ */
+export const withoutUnfinishedCalls = (messages: UIMessage[]): UIMessage[] =>
+  messages.map((message) => ({
+    ...message,
+    parts: message.parts.filter((p) => !isToolUIPart(p) || p.state === "output-available" || p.state === "output-error"),
+  }));

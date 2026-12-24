@@ -1,9 +1,9 @@
-import { createMCPClient } from "@ai-sdk/mcp";
+import { createMCPClient, type MCPClient } from "@ai-sdk/mcp";
 import {
   createAgentUIStream, isStepCount, ToolLoopAgent, type LanguageModelUsage, type ToolSet, type UIMessage, type UIMessageChunk,
 } from "ai";
 import { profileOutput } from "@/lib/mcp/schemas";
-import { whyNotPlace } from "./gate";
+import { whyNotPlace, withoutUnfinishedCalls } from "./gate";
 import { instructionsFor } from "./prompt";
 
 export const GENIE_MODEL = process.env.GENIE_MODEL ?? "anthropic/claude-opus-5.6";
@@ -27,6 +27,15 @@ export async function streamGenie(turn: GenieTurn): Promise<ReadableStream<UIMes
   const mcp = await createMCPClient({
     transport: { type: "http", url: `${turn.origin}/mcp`, headers: { Authorization: `Bearer ${turn.bearer}` }, redirect: "error" },
   });
+  try {
+    return await run(turn, mcp);
+  } catch (error) {
+    await mcp.close();
+    throw error;
+  }
+}
+
+async function run(turn: GenieTurn, mcp: MCPClient): Promise<ReadableStream<UIMessageChunk>> {
   const [tools, profile] = await Promise.all([mcp.tools(), mcp.callTool({ name: "get_profile", arguments: {} })]);
   const me = profileOutput.parse(profile.structuredContent);
 
@@ -42,16 +51,17 @@ export async function streamGenie(turn: GenieTurn): Promise<ReadableStream<UIMes
       turn.onStep?.({ usage, costUsd: Number(providerMetadata?.gateway?.cost ?? 0) }),
   });
 
+  const messages = withoutUnfinishedCalls(turn.messages);
   return await createAgentUIStream({
     agent,
-    uiMessages: turn.messages,
-    originalMessages: turn.messages,
+    uiMessages: messages,
+    originalMessages: messages,
     abortSignal: turn.abortSignal,
     // Reasoning is only valid inside the turn that produced it, so it isn't kept.
     sendReasoning: false,
-    onEnd: async ({ messages }) => {
+    onEnd: async (end) => {
       await mcp.close();
-      await turn.onEnd?.(messages);
+      await turn.onEnd?.(end.messages);
     },
     onError: (error) => {
       console.error("Genie turn failed", error);

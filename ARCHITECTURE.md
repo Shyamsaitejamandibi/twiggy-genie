@@ -57,7 +57,8 @@ Above ₹2,000, or over the user's budget, the first id only buys a second quest
 
 **What the id can't prove is that a person agreed.** A model could call preview and place back to back. The MCP server can't see the conversation, so for outside assistants we rely on the client's own approval prompt and mark the tool as destructive. Genie can see the conversation, so `lib/genie/gate.ts` runs before `place_order` and requires that:
 
-- the id was shown in an earlier turn, so the user has replied since, and
+- the id was shown in an earlier turn, so the user has replied since,
+- the reply is about the order: it answers the preview directly, or says so ("place the order"). A bare "ok" after a chat about desserts isn't enough,
 - that reply is a yes and nothing else. "Yes, but make it two" and "yes if it comes by 8" are not, and
 - no newer message has arrived, for example "no, don't" from another tab.
 
@@ -91,8 +92,8 @@ The replacement rule is a word list, so it will sometimes replace an innocent de
 
 ## Allergens
 
-- Everyday words map to dataset tags: "milk" to dairy, "nuts" to both peanut and tree nut.
-- Names are checked as well as tags. *Fish Fry* has no fish tag in the dataset, but a fish allergy still blocks it.
+- Everyday words and phrases map to dataset tags: "milk" to dairy, "no shell fish" to shellfish, "nuts" to both peanut and tree nut. A phrase we don't know is kept, and the user is warned that we can't check it.
+- Names are checked as well as tags. *Fish Fry* has no fish tag in the dataset, but a fish allergy still blocks it. *Bhel Puri* isn't tagged for gluten, but puri is made of wheat, so we block it too.
 - Hidden matches are counted by reason, so an assistant can explain "every Chinese dish here contains soy" without being handed one.
 
 ## Delivery time

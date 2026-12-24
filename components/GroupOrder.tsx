@@ -14,17 +14,20 @@ export function GroupOrder({ code }: { code: string }) {
 
   if (group === undefined) return <div className="h-96" aria-busy="true" />;
   if (group === null || !group.restaurant) {
-    return <h1 className="text-4xl">{group ? "The host hasn't picked a restaurant yet." : "This group order is closed."}</h1>;
+    return <h1 className="text-4xl">This group order is closed.</h1>;
   }
   return (
     <div className="grid gap-8 md:grid-cols-[1fr_18rem] md:items-start">
       <div>
         <h1 className="text-4xl">Add your dish from {group.restaurant.name}</h1>
-        <label className="mt-5 block max-w-xs">
-          Your name
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoComplete="given-name" className="field mt-1" />
-        </label>
-        <p role="status" className="mt-2 min-h-6">{note}</p>
+        {/* Stays in view, because this is where every Add button reports back. */}
+        <div className="sticky top-0 mt-5 bg-pista pt-1">
+          <label className="block max-w-xs">
+            Your name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={24} autoComplete="given-name" className="field mt-1" />
+          </label>
+          <p role="status" className="min-h-6 py-1">{note}</p>
+        </div>
         <ul>
           {group.menu.map((dish) => (
             <li key={dish.id} className="flex items-center gap-3 border-b border-ink/15 py-2">

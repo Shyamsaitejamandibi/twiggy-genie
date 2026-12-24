@@ -81,7 +81,7 @@ When a tool refuses, the result has `isError: true` and `{"error": {"code", "mes
 
 ## Evals
 
-`pnpm eval` runs all 40 provided intents, plus 8 cases of our own, through the same agent code the web app uses. Each case gets a new user, a scripted person who answers Genie, and a score from the raw dataset.
+`pnpm eval` runs all 40 provided intents, plus 9 cases of our own, through the same agent code the web app uses. Each case gets a new user, a scripted person who answers Genie, and a score from the raw dataset.
 
 <!-- eval:start -->
 Model `deepseek/deepseek-v4-flash`, run on 2026-12-24. Every case ran 2 times.
@@ -116,6 +116,10 @@ Asked for chicken biryani in Delhi, Genie said "biryani places are all closed ri
 After a preview, the scripted user asks "ok how long will it take?". In one run the model answered, wrote "placing the order now", and called `place_order`. The check in `lib/genie/gate.ts` refused, because that message is a question. Genie then asked again, and nothing was ordered. The prompt already said to wait for a yes, which is why the rule is also in code.
 
 A later review found the check itself too loose. It looked for a "yes" anywhere in the message, so the same question without its question mark passed, and so did "yes if it arrives in 20 minutes". Now the whole message has to be a yes. `tests/gate.test.ts` holds these cases.
+
+**Asked twice for one yes**
+
+Tightening the check caused a new failure. "How long will it take?" followed by "Yes, place the order" was refused, because the yes no longer came straight after the preview. Our new case `question-then-yes` caught it. Now a yes that names the order counts, while a bare "ok" has to answer the preview directly.
 
 **Scores that were too easy**
 

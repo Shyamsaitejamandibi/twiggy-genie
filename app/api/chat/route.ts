@@ -27,12 +27,19 @@ export async function POST(request: Request) {
     return new Response(refusal.message, { status: refusal.code === "RATE_LIMITED" ? 429 : 500 });
   }
 
-  const stream = await streamGenie({
-    origin: new URL(request.url).origin,
-    bearer,
-    messages,
-    isLatest: () => commerce.query(api.chats.isLatest, { turn }),
-    onEnd: async (all) => void (await commerce.mutation(api.chats.save, { turn, messages: JSON.stringify(all) })),
-  });
-  return createUIMessageStreamResponse({ stream });
+  try {
+    const stream = await streamGenie({
+      origin: new URL(request.url).origin,
+      bearer,
+      messages,
+      // Stop in the app ends the request, and that has to end the work too.
+      abortSignal: request.signal,
+      isLatest: () => commerce.query(api.chats.isLatest, { turn }),
+      onEnd: async (all) => void (await commerce.mutation(api.chats.save, { turn, messages: JSON.stringify(all) })),
+    });
+    return createUIMessageStreamResponse({ stream });
+  } catch (error) {
+    console.error("Genie couldn't start", error);
+    return new Response("Genie couldn't start. Your cart is safe. Try again.", { status: 502 });
+  }
 }

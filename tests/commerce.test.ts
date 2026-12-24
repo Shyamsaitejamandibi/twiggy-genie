@@ -254,6 +254,18 @@ describe("search", () => {
     expect(found.hidden).toContainEqual({ reason: "contains soy", count: expect.any(Number) });
   });
 
+  it("says when only the price keeps a dish out, and ignores letter case in a cuisine", async () => {
+    const { t, user } = await setup();
+    const token = await user({ budget: 60 });
+    const none = await t.query(api.catalog.search, { token, query: "biryani" });
+    expect(none).toMatchObject({ restaurants: [], cheapestOverLimit: expect.any(Number) });
+    const { cheapestOverLimit } = none;
+    const some = await t.query(api.catalog.search, { token, query: "biryani", maxPrice: cheapestOverLimit! });
+    expect(some.restaurants[0].dishes[0].price).toBe(cheapestOverLimit);
+    const south = await t.query(api.catalog.search, { token, cuisine: "south indian", maxPrice: 1000 });
+    expect(south.restaurants[0].cuisine).toBe("South Indian");
+  });
+
   it("falls back to the profile budget when no price is given", async () => {
     const { t, user } = await setup();
     const found = await t.query(api.catalog.search, { token: await user({ budget: 200 }) });
@@ -280,6 +292,13 @@ it("lets friends add to a shared cart under the host's rules, and nothing more",
   expect(await t.query(api.groups.view, { code: share })).toMatchObject({ total: 686 });
   // The friend's dish came after the host's preview, so the host has to look again.
   await expect(t.mutation(api.orders.place, { token, confirmationId })).rejects.toEqual(code("CART_CHANGED"));
+
+  // The link was for this restaurant and this round, so a fresh cart needs a fresh link.
+  const other = await user();
+  await t.mutation(api.carts.add, { token: other, dishId: DOSA, quantity: 1 });
+  const link = await t.mutation(api.groups.share, { token: other, code: "zyxwvuts87654321" });
+  await t.mutation(api.carts.setQuantity, { token: other, dishId: DOSA, quantity: 0 });
+  await expect(t.mutation(api.groups.add, { code: link, name: "Ravi", dishId: DOSA, quantity: 1 })).rejects.toEqual(code("GROUP_CLOSED"));
 });
 
 it("gives the conversation to the newest message, so an older turn can't save or order", async () => {

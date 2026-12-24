@@ -48,9 +48,9 @@ export function CartBill({ onCheckout, busy }: { onCheckout: () => void; busy: b
                     {item.name}
                     {item.addedBy && <span className="block text-ink-soft">for {item.addedBy}</span>}
                     <div className="mt-1 flex items-center">
-                      <button aria-label={`One less ${item.name}`} onClick={() => change(item.quantity - 1)} className="-ml-2 size-9 cursor-pointer rounded text-xl hover:bg-ink/10">−</button>
+                      <button type="button" aria-label={`One less ${item.name}`} onClick={() => change(item.quantity - 1)} className="-ml-2 size-9 cursor-pointer rounded text-xl hover:bg-ink/10">−</button>
                       <span className="w-6 text-center font-semibold tabular-nums">{item.quantity}</span>
-                      <button aria-label={`One more ${item.name}`} onClick={() => change(item.quantity + 1)} className="size-9 cursor-pointer rounded text-xl hover:bg-ink/10">+</button>
+                      <button type="button" aria-label={`One more ${item.name}`} onClick={() => change(item.quantity + 1)} className="size-9 cursor-pointer rounded text-xl hover:bg-ink/10">+</button>
                     </div>
                   </div>
                   <span className="tabular-nums">₹{item.lineTotal}</span>
@@ -64,10 +64,10 @@ export function CartBill({ onCheckout, busy }: { onCheckout: () => void; busy: b
           </div>
           {cart.overBudget && <p className="mt-1 text-beet">Over your ₹{cart.budget} budget</p>}
           {cart.problems.map((p) => <p key={p} className="mt-1 text-beet">{p}</p>)}
-          <button className="button mt-4 w-full" onClick={onCheckout} disabled={busy || cart.problems.length > 0}>Review and order</button>
+          <button type="button" className="button mt-4 w-full" onClick={onCheckout} disabled={busy || cart.problems.length > 0}>Review and order</button>
           <div className="mt-2 flex justify-between">
-            <button className="link min-h-11 cursor-pointer" onClick={shareLink}>Order with friends</button>
-            <button className="link min-h-11 cursor-pointer" onClick={() => attempt(clear({}))}>Empty the cart</button>
+            <button type="button" className="link min-h-11 cursor-pointer" onClick={shareLink}>Order with friends</button>
+            <button type="button" className="link min-h-11 cursor-pointer" onClick={() => attempt(clear({}))}>Empty the cart</button>
           </div>
         </>
       )}

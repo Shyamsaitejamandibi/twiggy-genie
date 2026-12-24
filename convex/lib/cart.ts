@@ -198,7 +198,8 @@ export async function editCart(ctx: MutationCtx, user: Doc<"users">, mode: "add"
     avoid,
     maxTotal,
     version: next.version,
-    shareCode: next.shareCode,
+    // A link is for one restaurant and one round. Starting over ends it.
+    shareCode: lines.length && !edit.replaceCart ? stored.shareCode : undefined,
   });
   return view;
 }

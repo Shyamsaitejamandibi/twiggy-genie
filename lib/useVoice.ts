@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 /** The part of the Web Speech API we use. TypeScript's DOM types don't include it. */
 type Recognition = {
@@ -11,6 +11,7 @@ type Recognition = {
   onerror: (event: { error: string }) => void;
   start: () => void;
   stop: () => void;
+  abort: () => void;
 };
 type SpeechWindow = { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
@@ -29,6 +30,14 @@ export function useVoice({ onText, onDone, onError }: {
   const [listening, setListening] = useState(false);
   const active = useRef<Recognition | null>(null);
   const supported = useSyncExternalStore(never, () => recogniser() !== undefined, () => false);
+
+  // Leaving the page turns the microphone off and drops whatever was half heard.
+  useEffect(() => () => {
+    if (active.current) active.current.onresult = active.current.onend = () => {};
+    active.current?.abort();
+    active.current = null;
+    stopSpeaking();
+  }, []);
 
   function toggle() {
     if (active.current) return active.current.stop();

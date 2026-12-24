@@ -82,6 +82,8 @@ export const search = query({
     // "every prawn dish is out because of your shellfish allergy" without being offered one.
     const hidden: Record<string, number> = {};
     let closedMatches = 0;
+    /** The cheapest dish that only the price limit keeps out. */
+    let cheapestOverLimit: number | null = null;
     const results = [];
 
     for (const restaurant of restaurants) {
@@ -98,9 +100,13 @@ export const search = query({
         if (args.vegOnly && dish.vegType !== "veg") continue;
         if (args.minSpice !== undefined && dish.spiceLevel < args.minSpice) continue;
         if (args.maxSpice !== undefined && dish.spiceLevel > args.maxSpice) continue;
-        if (maxPrice !== undefined && dish.price > maxPrice) continue;
         if (args.maxEtaMinutes !== undefined && dish.prepMinutes + travel > args.maxEtaMinutes) continue;
         const reasons = blockReasons(dish, user.diet, avoid);
+        if (maxPrice !== undefined && dish.price > maxPrice) {
+          const orderable = reasons.length === 0 && (restaurant.isOpen || args.includeClosed);
+          if (orderable) cheapestOverLimit = Math.min(dish.price, cheapestOverLimit ?? Infinity);
+          continue;
+        }
         for (const reason of reasons) hidden[reason] = (hidden[reason] ?? 0) + 1;
         if (reasons.length === 0) matches.push(dish);
       }
@@ -154,6 +160,7 @@ export const search = query({
       },
       hidden: Object.entries(hidden).map(([reason, count]) => ({ reason, count })),
       closedMatches,
+      cheapestOverLimit,
       unverifiable: unverifiableAllergens(avoid),
     };
   },
@@ -168,7 +175,7 @@ export const menu = query({
       throw refuse("RESTAURANT_NOT_FOUND", `There is no restaurant ${restaurantId}. Search by name to find its id.`);
     }
     const cart = await findCart(ctx, user);
-    const avoid = [...user.allergens, ...(cart?.avoid ?? [])];
+    const avoid = [...new Set([...user.allergens, ...(cart?.avoid ?? [])])];
     const dishes = await ctx.db
       .query("dishes")
       .withIndex("by_restaurant", (q) => q.eq("restaurantId", restaurant.publicId))

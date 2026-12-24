@@ -19,29 +19,47 @@ const ALLERGEN_SYNONYMS: Record<string, string[]> = {
   pista: ["tree_nut"], hazelnut: ["tree_nut"],
   dairy: ["dairy"], milk: ["dairy"], lactose: ["dairy"], cheese: ["dairy"], paneer: ["dairy"],
   butter: ["dairy"], ghee: ["dairy"], cream: ["dairy"], curd: ["dairy"], yogurt: ["dairy"],
+  dahi: ["dairy"], doodh: ["dairy"],
   gluten: ["gluten"], wheat: ["gluten"], maida: ["gluten"], celiac: ["gluten"], coeliac: ["gluten"],
   egg: ["egg"], anda: ["egg"],
   soy: ["soy"], soya: ["soy"], soybean: ["soy"], tofu: ["soy"],
   shellfish: ["shellfish"], prawn: ["shellfish"], shrimp: ["shellfish"], crab: ["shellfish"],
-  lobster: ["shellfish"], crustacean: ["shellfish"],
-  fish: ["fish"], seafood: ["fish", "shellfish"],
+  lobster: ["shellfish"], crustacean: ["shellfish"], jhinga: ["shellfish"], mollusc: ["shellfish"],
+  mollusk: ["shellfish"], oyster: ["shellfish"], clam: ["shellfish"], mussel: ["shellfish"], squid: ["shellfish"],
+  fish: ["fish"], machli: ["fish"], seafood: ["fish", "shellfish"],
+  // Phrases whose words would mislead if read one at a time.
+  peanut_butter: ["peanut"], coconut_milk: ["coconut"], almond_milk: ["tree_nut"], soy_milk: ["soy"],
 };
 
 const singular = (word: string) =>
   word.length > 3 && word.endsWith("s") && !word.endsWith("ss") ? word.slice(0, -1) : word;
 
-/** "Peanuts", "tree nuts", "milk" and so on, as canonical tags. Unknown words are kept. */
+/** Words that say "avoid this" without naming anything. */
+const FILLER = new Set(
+  ("no non not none nil null nothing without any all avoid contains containing i im am is my please the to of from severe mild " +
+    "allergy allergies allergic allergen allergens intolerant intolerance free product products").split(" "),
+);
+
+/**
+ * "Peanuts", "no shell fish", "dairy, soy sauce" and so on, as canonical tags. A phrase with
+ * no word we know is kept whole, so callers can warn about it instead of losing it.
+ */
 export function normalizeAllergens(input: readonly string[]): string[] {
   const out = new Set<string>();
-  for (const raw of input) {
-    const cleaned = raw
-      .toLowerCase()
-      .replace(/\b(allergy|allergies|allergic|free|products?|to)\b/g, " ")
-      .replace(/[^a-z]+/g, "_")
-      .replace(/^_+|_+$/g, "");
-    if (!cleaned || cleaned === "none" || cleaned === "no") continue;
-    const key = singular(cleaned);
-    for (const tag of ALLERGEN_SYNONYMS[key] ?? ALLERGEN_SYNONYMS[cleaned] ?? [key]) out.add(tag);
+  for (const phrase of input.flatMap((raw) => raw.toLowerCase().replaceAll("'", "").split(/[,;/&+|]|\b(?:and|or)\b/))) {
+    const words = phrase.split(/[^\p{L}\p{M}]+/u).filter((w) => w.length > 1 && !FILLER.has(w)).map(singular);
+    if (!words.length) continue;
+    const found: string[] = [];
+    for (let i = 0; i < words.length; i++) {
+      const pair = i + 1 < words.length ? [`${words[i]}_${words[i + 1]}`, words[i] + words[i + 1]].find((k) => ALLERGEN_SYNONYMS[k]) : undefined;
+      if (pair) i++;
+      const key = pair ?? words[i];
+      if (ALLERGEN_SYNONYMS[key]) found.push(key);
+    }
+    // In "cashew nuts" the first word already says which kind.
+    const specific = found.filter((key) => key !== "nut");
+    for (const key of specific.length ? specific : found) for (const tag of ALLERGEN_SYNONYMS[key]) out.add(tag);
+    if (!found.length) out.add(words.join("_"));
   }
   return [...out].sort();
 }
