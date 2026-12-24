@@ -21,6 +21,12 @@ const recogniser = () => {
 };
 const never = () => () => {};
 
+function drop(active: { current: Recognition | null }) {
+  if (active.current) active.current.onresult = active.current.onend = active.current.onerror = () => {};
+  active.current?.abort();
+  active.current = null;
+}
+
 /** Speech in, through the browser's recogniser. Indian English also copes with Hinglish. */
 export function useVoice({ onText, onDone, onError }: {
   onText: (text: string) => void;
@@ -33,11 +39,14 @@ export function useVoice({ onText, onDone, onError }: {
 
   // Leaving the page turns the microphone off and drops whatever was half heard.
   useEffect(() => () => {
-    if (active.current) active.current.onresult = active.current.onend = () => {};
-    active.current?.abort();
-    active.current = null;
+    drop(active);
     stopSpeaking();
   }, []);
+
+  function cancel() {
+    drop(active);
+    setListening(false);
+  }
 
   function toggle() {
     if (active.current) return active.current.stop();
@@ -65,7 +74,7 @@ export function useVoice({ onText, onDone, onError }: {
     recognition.start();
   }
 
-  return { supported, listening, toggle };
+  return { supported, listening, toggle, cancel };
 }
 
 /** Speech out. Reads a reply aloud in an Indian voice when the device has one. */

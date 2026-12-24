@@ -3,42 +3,38 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type DynamicToolUIPart, type UIMessage } from "ai";
 import { useConvex, useQuery } from "convex/react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
-import { messageOf } from "@/lib/errors";
 import { speak, stopSpeaking, useVoice } from "@/lib/useVoice";
 import { CartBill } from "./CartBill";
 import { OrderTracker } from "./OrderTracker";
-import { PastChats } from "./PastChats";
+import { newChatPath, PastChats } from "./PastChats";
 import { resultOf, ToolTrace } from "./ToolTrace";
 
 const textOf = (message: UIMessage) => message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("\n").replaceAll("**", "").trim();
 const toolsOf = (message: UIMessage) => message.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
 
-/** Keeps the address in step without a page load, so a refresh reopens the same chat. */
-const showInAddress = (key: string | null) => window.history.replaceState(null, "", `/?chat=${key ?? "new"}`);
-
-export function Chat({ initial, suggestions }: { initial: { key: string; messages: UIMessage[] } | null; suggestions: string[] }) {
-  /** Null until the first message of a new chat. */
-  const [chatKey, setChatKey] = useState(initial?.key ?? null);
-  const [listOpen, setListOpen] = useState(false);
+/** One conversation. The page gives each chat its own instance. */
+export function Chat({ chatKey, initialMessages, suggestions }: { chatKey: string; initialMessages: UIMessage[]; suggestions: string[] }) {
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const spoken = useRef(false);
   const end = useRef<HTMLDivElement>(null);
   const convex = useConvex();
+  const router = useRouter();
   const cart = useQuery(api.carts.view, {});
 
   const { messages, sendMessage, setMessages, status, error, stop, clearError } = useChat({
-    messages: initial?.messages,
+    messages: initialMessages,
     transport: new DefaultChatTransport({
       api: "/api/chat",
       // The server keeps the conversation, so only the new message goes up.
-      prepareSendMessagesRequest: ({ messages: all, body }) => ({ body: { ...body, text: textOf(all[all.length - 1]) } }),
+      prepareSendMessagesRequest: ({ messages: all }) => ({ body: { chat: chatKey, text: textOf(all[all.length - 1]) } }),
     }),
-    onFinish: ({ message }) => {
-      if (spoken.current) speak(textOf(message));
+    onFinish: ({ message, isAbort, isError }) => {
+      if (spoken.current && !isAbort && !isError) speak(textOf(message));
     },
   });
   const busy = status === "submitted" || status === "streaming";
@@ -51,37 +47,25 @@ export function Chat({ initial, suggestions }: { initial: { key: string; message
     setNotice(null);
     setDraft("");
     setCartOpen(false);
-    const chat = chatKey ?? crypto.randomUUID();
-    if (!chatKey) show(chat);
-    void sendMessage({ text: text.trim() }, { body: { chat } });
-  }
-
-  function show(key: string | null) {
-    setChatKey(key);
-    showInAddress(key);
-  }
-
-  function startNew() {
-    stopSpeaking();
-    clearError();
-    setNotice(null);
-    setMessages([]);
-    show(null);
-  }
-
-  async function openChat(key: string) {
-    try {
-      const chat = await convex.query(api.chats.load, { chat: key });
-      startNew();
-      if (!chat) return setNotice("That chat was deleted.");
-      setMessages(JSON.parse(chat.messages));
-      show(key);
-    } catch (e) {
-      setNotice(messageOf(e));
-    }
+    voice.cancel();
+    void sendMessage({ text: text.trim() });
   }
 
   const voice = useVoice({ onText: setDraft, onDone: (text) => send(text, true), onError: setNotice });
+
+  // The browser's Back button shows the page as it was, so fetch anything said since. While
+  // Genie is replying, this screen is ahead of the saved copy and stays as it is.
+  useEffect(() => {
+    let here = true;
+    convex.query(api.chats.load, { chat: chatKey }).then((saved) => {
+      const latest: UIMessage[] = JSON.parse(saved?.messages ?? "[]");
+      if (here) setMessages((shown) => (latest.length > shown.length ? latest : shown));
+    }, () => {});
+    return () => {
+      here = false;
+      spoken.current = false;
+    };
+  }, [convex, chatKey, setMessages]);
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
@@ -158,8 +142,10 @@ export function Chat({ initial, suggestions }: { initial: { key: string; message
           </div>
           <div className="flex min-h-11 items-center justify-between">
             <div className="flex gap-5">
-              <button type="button" className="link cursor-pointer" disabled={busy} onClick={() => setListOpen(true)}>Past chats</button>
-              {messages.length > 0 && <button type="button" className="link cursor-pointer" disabled={busy} onClick={startNew}>New chat</button>}
+              <PastChats openKey={chatKey} disabled={busy} />
+              {messages.length > 0 && (
+                <button type="button" className="link cursor-pointer" disabled={busy} onClick={() => router.push(newChatPath())}>New chat</button>
+              )}
             </div>
             <button type="button" className="link cursor-pointer lg:hidden" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}>
               {cartOpen ? "Hide the cart" : cart?.itemCount ? `Cart, ₹${cart.total}` : "Cart"}
@@ -167,14 +153,6 @@ export function Chat({ initial, suggestions }: { initial: { key: string; message
           </div>
         </form>
         {cartOpen && <div className="max-h-[50dvh] shrink-0 overflow-y-auto px-4 pb-4 sm:px-6 lg:hidden"><CartBill onCheckout={checkout} busy={busy} /></div>}
-        {listOpen && (
-          <PastChats
-            openKey={chatKey}
-            onOpen={openChat}
-            onDeleted={(key) => key === chatKey && startNew()}
-            onClose={() => setListOpen(false)}
-          />
-        )}
       </main>
       <aside className="hidden overflow-y-auto pb-6 lg:block">
         <CartBill onCheckout={checkout} busy={busy} />

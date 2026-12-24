@@ -38,6 +38,8 @@ export default defineSchema({
     budget: v.optional(v.number()),
     onboarded: v.boolean(),
     isEval: v.optional(v.boolean()),
+    /** Their newest message to Genie in any chat. Only that one may place an order. */
+    latestTurn: v.optional(v.string()),
   }),
 
   /** MCP bearer tokens. Only the SHA-256 is stored; the token itself is never sent here. */
@@ -125,19 +127,21 @@ export default defineSchema({
     history: v.array(v.object({ status: vOrderStatus, at: v.number() })),
   }).index("by_user", ["userId"]),
 
-  /** Genie conversations. Messages are AI SDK UIMessages, serialised. */
+  /** Genie conversations. What was said is in `chatMessages`, so listing chats stays cheap. */
   chats: defineTable({
     userId: v.id("users"),
     /** Chosen by the browser, so a chat has a name before its first reply. Only unique per user. */
     key: v.string(),
     /** The user's first message, shortened. */
     title: v.string(),
-    messages: v.string(),
-    /** The newest turn: the id of the user's last message. */
+    /** The newest turn: the id of the user's last message here. */
     turn: v.string(),
     /** When that turn began. */
     updatedAt: v.number(),
   })
     .index("by_user_key", ["userId", "key"])
     .index("by_user_updated", ["userId", "updatedAt"]),
+
+  /** One row per chat: AI SDK UIMessages, serialised. */
+  chatMessages: defineTable({ chatId: v.id("chats"), messages: v.string() }).index("by_chat", ["chatId"]),
 });

@@ -2,7 +2,7 @@
 
 import { useAuthActions } from "@convex-dev/auth/react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 
 const LINKS = [
   ["/", "Genie"],
@@ -14,7 +14,6 @@ const LINKS = [
 export function Header() {
   const { signOut } = useAuthActions();
   const path = usePathname();
-  const router = useRouter();
   return (
     <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
       <Link href="/" className="text-2xl font-extrabold tracking-tight [font-stretch:125%]">
@@ -35,7 +34,9 @@ export function Header() {
           className="cursor-pointer rounded px-2 py-2 hover:underline"
           onClick={async () => {
             await signOut();
-            router.push("/signin");
+            // A full load, so Back can't bring up pages Next kept alive for the person who left.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign("/signin");
           }}
         >
           Sign out

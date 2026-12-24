@@ -304,6 +304,52 @@ it("lets friends add to a shared cart under the host's rules, and nothing more",
 describe("chats", () => {
   const texts = (chat: { messages: string } | null) => JSON.parse(chat!.messages).map((m: { parts: { text: string }[] }) => m.parts[0].text);
   const [A, B] = ["chat-aaaa", "chat-bbbb"];
+  const said = (...texts: string[]) => JSON.stringify(texts.map((text, i) => ({ role: i % 2 ? "assistant" : "user", parts: [{ type: "text", text }] })));
+
+  it("never revives a yes: not by deleting the newer chat, nor in the same millisecond, nor after deleting its own", async () => {
+    const { t, user } = await setup();
+    const me = await asWebUser(t, await user());
+    const say = (chat: string, turn: string, text: string) => me.mutation(api.chats.beginTurn, { chat, turn, text });
+    const isLatest = (turn: string) => me.query(api.chats.isLatest, { turn });
+    await say(B, "old", "biryani");
+    vi.advanceTimersByTime(1000);
+    await say(A, "yes", "yes");
+    await say(B, "no", "no, don't");
+    expect([await isLatest("yes"), await isLatest("no")]).toEqual([false, true]);
+    await me.mutation(api.chats.remove, { chat: B });
+    expect(await isLatest("yes")).toBe(false);
+
+    await say(A, "yes2", "yes");
+    expect(await isLatest("yes2")).toBe(true);
+    await me.mutation(api.chats.remove, { chat: A });
+    expect(await isLatest("yes2")).toBe(false);
+    expect(await t.run((ctx) => ctx.db.query("chatMessages").collect())).toEqual([]);
+  });
+
+  it("refuses junk, and keeps the last good copy", async () => {
+    const { t, user } = await setup();
+    const me = await asWebUser(t, await user());
+    const begin = (over: object) => me.mutation(api.chats.beginTurn, { chat: A, turn: "a", text: "dosa", ...over });
+    for (const bad of [{ chat: "new" }, { chat: "../../etc/passwd" }, { text: "  " }, { text: "x".repeat(1001) }, { turn: "" }, { turn: "x".repeat(41) }]) {
+      await expect(begin(bad)).rejects.toEqual(code("BAD_MESSAGE"));
+    }
+    await begin({});
+    for (const messages of ["{}", "null", "[null]", "not json", '[{"role":"user"}]']) {
+      await expect(me.mutation(api.chats.save, { chat: A, turn: "a", messages })).rejects.toEqual(code("BAD_MESSAGE"));
+    }
+    await me.mutation(api.chats.save, { chat: A, turn: "a", messages: said("x".repeat(900_000)) });
+    expect(texts(await me.query(api.chats.load, { chat: A }))).toEqual(["dosa"]);
+  });
+
+  it("drops the oldest messages of a very long chat, and still starts with the user", async () => {
+    const { t, user } = await setup();
+    const me = await asWebUser(t, await user());
+    await me.mutation(api.chats.beginTurn, { chat: A, turn: "a", text: "dosa" });
+    const long = "₹".repeat(40_000); // 120 KB as stored
+    await me.mutation(api.chats.save, { chat: A, turn: "a", messages: said("1" + long, "2" + long, "3" + long, "4" + long, "5", "6") });
+    const kept = texts(await me.query(api.chats.load, { chat: A })) as string[];
+    expect(kept.map((text) => text[0])).toEqual(["3", "4", "5", "6"]);
+  });
 
   it("gives a chat to its newest message, so an older turn can't save or order", async () => {
     const { t, user } = await setup();
@@ -335,7 +381,7 @@ describe("chats", () => {
     expect(await me.query(api.chats.isLatest, { turn: "a" })).toBe(false);
 
     // The older chat's reply is still saved: only its right to order is gone.
-    await me.mutation(api.chats.save, { chat: A, turn: "a", messages: JSON.stringify([{ role: "user", parts: [{ text: "dosa, saved" }] }]) });
+    await me.mutation(api.chats.save, { chat: A, turn: "a", messages: said("dosa, saved") });
     expect(texts(await me.query(api.chats.load, { chat: A }))).toEqual(["dosa, saved"]);
     vi.advanceTimersByTime(1000);
     await me.mutation(api.chats.beginTurn, { chat: A, turn: "c", text: "idli" });

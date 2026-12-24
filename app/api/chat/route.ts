@@ -1,13 +1,14 @@
 import { createUIMessageStreamResponse, generateId, type UIMessage } from "ai";
 import { z } from "zod";
 import { api } from "@/convex/_generated/api";
+import { CHAT_KEY } from "@/lib/chatKey";
 import { commerceFor, toRefusal } from "@/lib/commerce";
 import { convexAuthNextjsAccessToken } from "@/lib/convexAuth";
 import { streamGenie } from "@/lib/genie/agent";
 
 export const maxDuration = 120;
 
-const body = z.object({ chat: z.string(), text: z.string().trim().min(1).max(1000) });
+const body = z.object({ chat: z.string().regex(CHAT_KEY), text: z.string().trim().min(1).max(1000) });
 
 export async function POST(request: Request) {
   const parsed = body.safeParse(await request.json().catch(() => null));
