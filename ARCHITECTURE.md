@@ -34,6 +34,30 @@
 | `lib/genie/` | The prompt, the agent and the yes check. |
 | `evals/` | Scripted users and scoring. |
 
+## Data model
+
+```
+users ─┬─< apiTokens
+       ├── cart ────────── restaurants ─< dishes
+       ├─< confirmations ─ orders
+       ├─< orders
+       └─< chats ───────── chatMessages
+```
+
+`─<` means one to many. The source is `convex/schema.ts`.
+
+| Table | Holds |
+| --- | --- |
+| `users` | One row per person: diet, allergens, address, budget, and their newest message to Genie. |
+| `apiTokens` | MCP tokens, as SHA-256 hashes with an expiry. |
+| `restaurants`, `dishes` | The dataset, with its own ids (`R001`, `D0001`). |
+| `carts` | One per user, for one restaurant: dishes, limits stated in chat, the group link, and a `version` that changes on every edit. |
+| `confirmations` | One per preview: the cart version and total that were shown, when it expires, and the order it became. |
+| `orders` | A snapshot of names, prices and address, so later menu or profile changes don't rewrite history. Also the status and when each step happened. |
+| `chats`, `chatMessages` | Conversations. Messages are in their own table, so listing chats doesn't read them. |
+
+Convex Auth and the rate limiter keep their own tables, apart from these.
+
 ## Identity
 
 - No function takes a user id. The caller is whoever their credential says: a login session, or an MCP token.

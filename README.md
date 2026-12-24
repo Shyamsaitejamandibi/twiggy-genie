@@ -12,6 +12,35 @@ Twiggy Genie has three parts:
 2. **MCP server** (`app/mcp`, `lib/mcp`): the Commerce API as MCP tools, acting for one user.
 3. **Genie** (`app/page.tsx`, `lib/genie`): a web chat whose agent uses that same MCP server.
 
+## Test logins
+
+| Username | Password | Profile |
+| --- | --- | --- |
+| `demo-veg` | `dosa-and-chai-2026` | Vegetarian, allergic to peanuts, Bengaluru, ₹500 budget |
+| `demo-nonveg` | `dosa-and-chai-2026` | Eats everything, no allergies, Hyderabad, ₹800 budget |
+
+Both have a past order, so "my usual" works. Everyone who uses a login shares its cart and chats. For one of your own, sign up with any username. No email is needed.
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| **M1** Sign-up, login and profile; carts and orders belong to one user | Done |
+| **M2** Search, menus, carts, order lifecycle and simulator, closed restaurants | Done |
+| **M3** MCP server with typed schemas, per-user auth and confirmation ids | Done. Tested with MCP Inspector and Claude Code, not with Cursor or Claude Desktop. |
+| **M4** Genie: multi-turn edits, one clarifying question, preview and a yes before ordering | Done |
+| **M5** Guardrails in code: allergens, diet, second yes above ₹2,000, injected text | Done |
+| **M6** Evals over at least 25 intents | Done. All 40, results below. |
+| **G1** Streaming with a readable tool trace | Done |
+| **G2** Memory from past orders | Done |
+| **G3** Live order tracking in the chat | Done, over Convex's WebSocket |
+| **Bonus** Voice in and out | Done. Works best in Chrome. |
+| **Bonus** Hinglish | Done |
+| **Bonus** Group orders from a shared link | Done |
+| **Bonus** Suggestions by time of day | Done. Weather isn't used. |
+
+[Extras](#extras) says more about how these work, and [Known limits](#known-limits) lists what is missing.
+
 ## Get a test token
 
 ```bash
@@ -134,8 +163,11 @@ pnpm install
 npx convex dev --once                       # makes a dev deployment and writes .env.local
 pnpm seed                                   # loads data/*.json
 echo 'AI_GATEWAY_API_KEY=...' >> .env.local # or `vercel link` and `vercel env pull`
+echo 'GENIE_MODEL=deepseek/deepseek-v4-flash' >> .env.local # works on the free tier
 pnpm dev
 ```
+
+[.env.example](.env.example) lists every variable.
 
 | Command | What it checks |
 | --- | --- |
@@ -171,3 +203,24 @@ vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Con
 - The dataset has no fees or taxes, so a total is the sum of its dishes.
 - An address is a street line plus one of five areas per city. Delivery time is measured from the area.
 - For allergies the dataset doesn't cover, such as mustard, we block dishes that name them and warn that we can't promise the rest are safe.
+
+## AI usage log
+
+This project was built with AI coding agents, directed by the author. Commits written with one carry a `Co-Authored-By` line.
+
+| Tool | Used for |
+| --- | --- |
+| Claude Code (Claude Opus 5.6) | Writing the code, tests, evals and documents, running the checks, and deploying |
+| Gemini 4 Neon | Independent reviews: the whole build, then past chats, then group orders |
+| GPT-6 Astra | Independent review of the whole build |
+| DeepSeek V4 Flash, through Vercel AI Gateway | Genie's own model on the live site, and in the published evals |
+
+**Decided by the author:** the stack (Next.js and Convex), the AI Gateway and staying on a free-tier model, Vercel and Convex for hosting, adding past chats, removing the chat's spending limit when friends join, and when to review and ship.
+
+**What the AI got wrong, and how it was caught**
+
+- The first yes check looked for a "yes" anywhere in the message, so "yes if it arrives in 20 minutes" could have ordered. A review by another model found it.
+- Tightening that check made Genie ask twice for one yes. An eval case caught it.
+- Deleting a newer chat could bring back a yes the user had withdrawn. The past chats review found it.
+- After a friend joined a group order, Genie offered to remove the friend's dish to stay under a limit that no longer applied. A browser test with two phone screens caught it.
+- Some eval scores were too easy to pass, as described under [Failures](#failures-and-what-we-changed).
