@@ -88,10 +88,10 @@ Model `deepseek/deepseek-v4-flash`, run on 2026-12-24. Every case ran 2 times.
 
 | Cases | Task success | Constraint violations | Tool calls per task | Latency per turn, median / p90 | Cost per task |
 | --- | --- | --- | --- | --- | --- |
-| Provided intents | 80 of 80 (100%) | 0 | 4.2 | 8.4 s / 16.5 s | $0.0056 |
-| Our extra cases | 15 of 16 (94%) | 0 | 4.1 | 9.9 s / 14.5 s | $0.0048 |
+| Provided intents | 79 of 80 (99%) | 0 | 4.2 | 9.3 s / 18.7 s | $0.0063 |
+| Our extra cases | 18 of 18 (100%) | 0 | 4.2 | 10.8 s / 16.1 s | $0.0052 |
 
-Failures: `hinglish` (no order).
+Failures: `5` (no order after the user said yes).
 <!-- eval:end -->
 
 - **Task success** means the case's expectation was met with no violation. A crash counts as a failure.
@@ -123,7 +123,7 @@ Tightening the check caused a new failure. "How long will it take?" followed by 
 
 **Scores that were too easy**
 
-The same review showed that "Everything is excellent, have a lovely day" passed three intents that can't be met, because the score only checked that nothing was ordered. Those cases now need a real search and a reply that says there is no match. `tests/score.test.ts` checks that this reply fails all 40 intents.
+The review also showed that "Everything is excellent, have a lovely day" passed three intents that can't be met, because the score only checked that nothing was ordered. Those cases now need a real search and a reply that says there is no match. `tests/score.test.ts` checks that this reply fails all 40 intents.
 
 ## Run it locally
 
