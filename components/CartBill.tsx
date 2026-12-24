@@ -20,10 +20,12 @@ export function CartBill({ onCheckout, busy }: { onCheckout: () => void; busy: b
   const attempt = (work: Promise<unknown>) => work.then(() => setNote(null), (e) => setNote(messageOf(e)));
 
   async function shareLink() {
+    const limit = cart?.maxTotal;
+    const lifted = limit ? ` Your ₹${limit} limit is off for this group order, so check the total before you say yes.` : "";
     try {
       const link = `${window.location.origin}/g/${await share({ code: newShareCode() })}`;
       // Some browsers only allow copying from a secure page, so fall back to showing the link.
-      await navigator.clipboard.writeText(link).then(() => setNote("Link copied. Friends can add dishes until you order."), () => setNote(link));
+      await navigator.clipboard.writeText(link).then(() => setNote(`Link copied. Friends can add dishes until you order.${lifted}`), () => setNote(link + lifted));
     } catch (e) {
       setNote(messageOf(e));
     }

@@ -301,6 +301,23 @@ it("lets friends add to a shared cart under the host's rules, and nothing more",
   await expect(t.mutation(api.groups.add, { code: link, name: "Ravi", dishId: DOSA, quantity: 1 })).rejects.toEqual(code("GROUP_CLOSED"));
 });
 
+it("turns off a spending limit from the chat when the host invites friends", async () => {
+  const { t, user } = await setup();
+  const token = await user();
+  await t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1, maxTotal: 350 });
+  await expect(t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1 })).rejects.toEqual(code("OVER_LIMIT"));
+  const link = await t.mutation(api.groups.share, { token, code: "abcdefgh12345678" });
+  await t.mutation(api.groups.add, { code: link, name: "Ravi", dishId: DOSA, quantity: 1 });
+  expect(await t.query(api.carts.view, { token })).toMatchObject({ total: 686, maxTotal: null, problems: [] });
+
+  // A limit the host states later counts. Sharing again keeps the link and turns it off again.
+  await expect(t.mutation(api.carts.add, { token, dishId: DOSA, quantity: 1, maxTotal: 700 })).rejects.toEqual(code("OVER_LIMIT"));
+  await t.mutation(api.carts.setQuantity, { token, dishId: DOSA, quantity: 1, maxTotal: 700 });
+  expect(await t.mutation(api.groups.share, { token, code: "zyxwvuts87654321" })).toBe(link);
+  await t.mutation(api.groups.add, { code: link, name: "Ravi", dishId: DOSA, quantity: 1 });
+  expect(await t.query(api.carts.view, { token })).toMatchObject({ total: 1029, maxTotal: null });
+});
+
 describe("chats", () => {
   const texts = (chat: { messages: string } | null) => JSON.parse(chat!.messages).map((m: { parts: { text: string }[] }) => m.parts[0].text);
   const [A, B] = ["chat-aaaa", "chat-bbbb"];

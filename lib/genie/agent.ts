@@ -3,7 +3,7 @@ import {
   createAgentUIStream, isStepCount, ToolLoopAgent, type LanguageModelUsage, type ToolSet, type UIMessage, type UIMessageChunk,
 } from "ai";
 import { profileOutput } from "@/lib/mcp/schemas";
-import { whyNotPlace, withoutUnfinishedCalls } from "./gate";
+import { wantsFreshPreview, whyNotPlace, withoutUnfinishedCalls } from "./gate";
 import { instructionsFor } from "./prompt";
 
 export const GENIE_MODEL = process.env.GENIE_MODEL ?? "anthropic/claude-opus-5.6";
@@ -46,6 +46,11 @@ async function run(turn: GenieTurn, mcp: MCPClient): Promise<ReadableStream<UIMe
     instructions: instructionsFor(me, new Date()),
     tools: guardPlaceOrder(tools, turn),
     stopWhen: isStepCount(14),
+    // Some models can't be told which tool to use while they reason, so this step does without.
+    prepareStep: ({ stepNumber }) =>
+      stepNumber === 0 && wantsFreshPreview(turn.messages)
+        ? { toolChoice: { type: "tool", toolName: "preview_order" }, reasoning: "none" }
+        : undefined,
     providerOptions: { gateway: { caching: "auto" } },
     onStepEnd: ({ usage, providerMetadata }) =>
       turn.onStep?.({ usage, costUsd: Number(providerMetadata?.gateway?.cost ?? 0) }),

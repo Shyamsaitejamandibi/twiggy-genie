@@ -6,6 +6,7 @@ import { useConvex, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { CHECKOUT } from "@/lib/genie/checkout";
 import { speak, stopSpeaking, useVoice } from "@/lib/useVoice";
 import { CartBill } from "./CartBill";
 import { OrderTracker } from "./OrderTracker";
@@ -72,7 +73,7 @@ export function Chat({ chatKey, initialMessages, suggestions }: { chatKey: strin
   }, [messages, status]);
 
   const lastId = messages.at(-1)?.id;
-  const checkout = () => send("I'm ready to order what's in my cart.");
+  const checkout = () => send(CHECKOUT);
   return (
     <div className="mx-auto grid min-h-0 w-full max-w-6xl flex-1 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8 lg:px-6">
       <main className="flex min-h-0 flex-col">

@@ -17,7 +17,12 @@ async function openGroup(ctx: QueryCtx, code: string) {
   return cart && host ? { cart, host } : null;
 }
 
-/** Turns sharing on. The caller supplies the code because browsers have better randomness. */
+/**
+ * Turns sharing on, and turns off a limit like "under 300" from the chat. That was for the
+ * host's own meal, and would leave friends no room. It takes the host's own click, because no
+ * MCP tool shares a cart, and the host still sees the full total before saying yes.
+ * The caller supplies the code because browsers have better randomness.
+ */
 export const share = mutation({
   args: { ...tokenArg, code: v.string() },
   handler: async (ctx, { token, code }) => {
@@ -25,10 +30,10 @@ export const share = mutation({
     if (!/^[a-z0-9]{16,40}$/.test(code)) throw refuse("BAD_CODE", "Bad share code.");
     const cart = await ensureCart(ctx, user);
     if (!cart.lines.length) throw refuse("CART_EMPTY", "Add a dish first so your friends know which restaurant it is.");
-    if (cart.shareCode) return cart.shareCode;
-    if (await openGroup(ctx, code)) throw refuse("BAD_CODE", "Try again.");
-    await ctx.db.patch("carts", cart._id, { shareCode: code });
-    return code;
+    if (!cart.shareCode && (await openGroup(ctx, code))) throw refuse("BAD_CODE", "Try again.");
+    const shareCode = cart.shareCode ?? code;
+    await ctx.db.patch("carts", cart._id, { shareCode, maxTotal: undefined });
+    return shareCode;
   },
 });
 

@@ -76,6 +76,8 @@ This is the one part that lives in the prompt, because it is about manners rathe
 
 "Under 300, no peanuts" isn't in the profile, so `add_to_cart` accepts `max_total` and `exclude_allergens`. They are stored on the cart and enforced for the rest of that order. Allergies can only be added. The spending limit follows the user's latest word.
 
+Sharing the cart with friends turns the limit off, because "under 300" was about one meal and would leave friends no room. The app says so. It takes the host's own click: no MCP tool can share a cart. The host still approves the full total, and a total above ₹2,000 still needs a second yes.
+
 ## Injected restaurant text
 
 Four layers, so that no single one has to be perfect:

@@ -1,6 +1,7 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
-import { isPlainYes, whyNotPlace, withoutUnfinishedCalls } from "../lib/genie/gate";
+import { CHECKOUT } from "../lib/genie/checkout";
+import { isPlainYes, wantsFreshPreview, whyNotPlace, withoutUnfinishedCalls } from "../lib/genie/gate";
 
 describe("isPlainYes", () => {
   it.each(["yes", "Yes!", "yep go ahead", "ok place the order", "Yes, place the order", "haan kar do", "han ji", "theek hai, order kar do", "confirm", "हाँ", "ठीक है, कर दो", "Yes, I'm sure. Place the order.", "ok 👍", "yes please, thank you"])(
@@ -33,6 +34,13 @@ describe("whyNotPlace", () => {
   it("blocks when the reply is something else", () => {
     expect(whyNotPlace([user("dosa"), preview("c1"), user("how spicy is it?")], "c1")).toMatch(/isn't a clear yes/);
   });
+});
+
+it("starts from a new preview when the user presses Review and order", () => {
+  const says = (role: "user" | "assistant", text: string): UIMessage => ({ id: text, role, parts: [{ type: "text", text }] });
+  expect(wantsFreshPreview([says("user", "dosa"), says("assistant", "Confirm?"), says("user", CHECKOUT)])).toBe(true);
+  expect(wantsFreshPreview([says("user", CHECKOUT), says("assistant", "Confirm?"), says("user", "yes")])).toBe(false);
+  expect(isPlainYes(CHECKOUT)).toBe(false);
 });
 
 it("forgets tool calls that Stop interrupted, and keeps finished ones", () => {

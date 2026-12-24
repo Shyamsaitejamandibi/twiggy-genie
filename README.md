@@ -161,7 +161,7 @@ vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Con
 - **Past chats.** Conversations are saved to the account, to reopen, continue or delete. The list shows the latest 200.
 - **Voice.** Speak to Genie, and it reads its reply back. This uses the browser's speech support, which works best in Chrome.
 - **Hinglish.** "Kuch teekha mangwa do, 250 ke andar" works, and so does "haan kar do" as a yes.
-- **Group orders.** Share a link and friends add dishes without an account. The host's diet and allergy rules apply, and only the host can order.
+- **Group orders.** Share a link and friends add dishes without an account. The host's diet and allergy rules apply, and only the host can order. A limit like "under 300" is turned off when they share, and the app says so.
 - **Time of day.** Suggestions change from breakfast to late night.
 
 ## Known limits

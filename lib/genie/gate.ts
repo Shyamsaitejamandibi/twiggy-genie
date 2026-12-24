@@ -1,4 +1,5 @@
 import { isToolUIPart, type UIMessage } from "ai";
+import { CHECKOUT } from "./checkout";
 
 /**
  * The human-in-the-loop check for Genie, in code rather than in the prompt.
@@ -45,6 +46,12 @@ function confirmationIdsIn(message: UIMessage | undefined): string[] {
   });
 }
 
+/**
+ * True if the user just pressed "Review and order". The cart may have changed since the last
+ * preview, for instance because a friend added a dish, so this reply has to start with a new one.
+ */
+export const wantsFreshPreview = (messages: UIMessage[]) => textOf(messages.findLast((m) => m.role === "user")) === CHECKOUT;
+
 /** Null if the order may go through, otherwise what to tell the model. */
 export function whyNotPlace(messages: UIMessage[], confirmationId: unknown): string | null {
   const lastUser = messages.findLastIndex((m) => m.role === "user");
@@ -54,7 +61,7 @@ export function whyNotPlace(messages: UIMessage[], confirmationId: unknown): str
   }
   const reply = textOf(messages[lastUser]);
   if (!isPlainYes(reply)) {
-    return "Not placed: the user's last message isn't a clear yes. Deal with what they said, then ask them to reply yes to confirm.";
+    return "Not placed: the user's last message isn't a clear yes. Deal with what they said. The cart may have changed since that preview, so call preview_order before you mention the order or its total, then ask for a yes.";
   }
   if (shown !== lastUser - 1 && !/\b(place|order|confirm)/i.test(reply)) {
     return "Not placed: that yes may be about something said after the preview. Call preview_order, show them the order again, ask for a yes, then end your turn.";
