@@ -92,7 +92,7 @@ export const place = mutation({
     }
     const { cart, view, restaurant, etaMinutes } = await requireOrderableCart(ctx, user);
     if (cart.version !== confirmation.cartVersion || view.total !== confirmation.total) {
-      throw refuse("CART_CHANGED", "The cart changed after that preview. Call preview_order again and show the new total.");
+      throw refuse("CART_CHANGED", "The cart or profile changed after that preview. Call preview_order again and show the user the result.");
     }
 
     const reasons = extraConfirmationReasons(view);

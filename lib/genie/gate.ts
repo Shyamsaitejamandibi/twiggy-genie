@@ -10,13 +10,24 @@ import { isToolUIPart, type UIMessage } from "ai";
  *   2. that reply is a plain yes.
  * A false "no" costs one more question. A false "yes" costs a wrong order.
  */
-const YES =
-  /\b(yes|yess+|yep|yeah|yup|sure|ok|okay|confirm(ed)?|go ahead|go for it|place (it|the order|my order)|order it|do it|proceed|absolutely|definitely|haa?n?|ji|theek|thik|kar ?do|kardo|mangwa ?(do|lo)|manga ?(do|lo)|order kar(o| ?do))\b|हाँ|हां|ठीक|कर दो/i;
-const BUT =
-  /\b(no|nope|not|don'?t|do not|never|nahi|nahin|mat|cancel|wait|ruk(o|na)?|stop|instead|but|except|change|swap|replace|remove|add|make it|lekin|par|badal)\b|\?|नहीं|मत/i;
+const YES = [
+  "yes", "yess+", "yep", "yeah", "yup", "sure", "ok", "okay", "confirm(ed)?", "go ahead", "go for it", "do it", "order it",
+  "place (it|(the|my|this) order)", "proceed", "absolutely", "definitely",
+  "haa?n?", "ji", "theek", "thik", "kar ?(do|de)", "(mangwa|manga) ?(do|lo)", "order kar(o| ?do)?",
+  "हाँ", "हां", "जी", "ठीक", "कर दो",
+];
+/** Words that can sit next to a yes without changing it. */
+const POLITE = ["please", "pl[sz]", "thanks", "thank you", "i'?m", "i", "now", "and", "then", "great", "perfect", "genie", "bhai", "yaar", "hai", "है"];
+const PLAIN_YES = new RegExp(`^(?=(?:.* )?(?:${YES.join("|")})(?: |$))(?:(?:${[...YES, ...POLITE].join("|")})(?: |$))+$`);
 
+/**
+ * True only if the whole message is a yes. Looking for a "yes" inside a longer message isn't
+ * enough: "yes if it comes by 8" and "ok how long will it take" both contain one.
+ */
 export function isPlainYes(text: string): boolean {
-  return text.length <= 120 && YES.test(text) && !BUT.test(text);
+  if (text.length > 120 || /[?？]/.test(text)) return false;
+  const words = text.toLowerCase().replaceAll("’", "'").replace(/(?!')[\s\p{P}👍🙏]+/gu, " ").trim();
+  return PLAIN_YES.test(words);
 }
 
 export const textOf = (message: UIMessage | undefined) =>

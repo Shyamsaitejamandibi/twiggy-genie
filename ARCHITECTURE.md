@@ -49,7 +49,7 @@ A prompt saying "always confirm first" is a request. The id makes it a fact the 
 1. exists and belongs to this user,
 2. is less than 10 minutes old,
 3. hasn't been used, and
-4. matches the cart exactly as it is now. Every edit changes the cart's version, so an old id stops working.
+4. matches the cart exactly as it is now. Every edit changes the cart's version, so an old id stops working. So does saving the profile, because the preview showed the old address.
 
 The restaurant, prices, diet and allergies are checked again at that moment. It all happens in one transaction, so two calls racing with the same id can't both order.
 
@@ -58,9 +58,10 @@ Above ₹2,000, or over the user's budget, the first id only buys a second quest
 **What the id can't prove is that a person agreed.** A model could call preview and place back to back. The MCP server can't see the conversation, so for outside assistants we rely on the client's own approval prompt and mark the tool as destructive. Genie can see the conversation, so `lib/genie/gate.ts` runs before `place_order` and requires that:
 
 - the id was shown in an earlier turn, so the user has replied since, and
-- that reply is a plain yes. "Yes, but make it two" and "ok, how long will it take?" are not.
+- that reply is a yes and nothing else. "Yes, but make it two" and "yes if it comes by 8" are not, and
+- no newer message has arrived, for example "no, don't" from another tab.
 
-The gate reads the conversation from our database, not from the browser. If it is wrong, it is wrong in the safe direction: the user is asked once more.
+The gate reads the conversation from our database, not from the chat request. That guards against a confused model, not against the account's owner, who could edit their own history and only fool themselves. If the gate is wrong, it is wrong in the safe direction: the user is asked once more.
 
 ## When Genie asks and when it acts
 

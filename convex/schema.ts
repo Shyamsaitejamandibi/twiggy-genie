@@ -126,5 +126,10 @@ export default defineSchema({
   }).index("by_user", ["userId"]),
 
   /** One Genie conversation per user. Messages are AI SDK UIMessages, serialised. */
-  chats: defineTable({ userId: v.id("users"), messages: v.string() }).index("by_user", ["userId"]),
+  chats: defineTable({
+    userId: v.id("users"),
+    messages: v.string(),
+    /** The newest turn: the id of the user's last message. */
+    turn: v.optional(v.string()),
+  }).index("by_user", ["userId"]),
 });

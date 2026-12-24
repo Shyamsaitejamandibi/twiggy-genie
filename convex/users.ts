@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, mutation, query, type QueryCtx } from "./_generated/server";
-import { getRestaurant } from "./lib/cart";
+import { findCart, getRestaurant } from "./lib/cart";
 import { refuse } from "./lib/errors";
 import { blockReasons, normalizeAllergens, unverifiableAllergens } from "./lib/food";
 import { limits } from "./lib/limits";
@@ -106,6 +106,9 @@ export const updateProfile = mutation({
       budget: checkedBudget(args.budget),
       onboarded: true,
     });
+    // A preview shows the address and delivery time, so a yes to it doesn't cover the new ones.
+    const cart = await findCart(ctx, user);
+    if (cart) await ctx.db.patch("carts", cart._id, { version: cart.version + 1 });
   },
 });
 

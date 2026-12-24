@@ -11,6 +11,13 @@ import { toDish, toRestaurant, type RawDish, type RawRestaurant } from "../lib/d
 
 const modules = import.meta.glob("../convex/**/*.ts");
 
+// Signing in belongs to Convex Auth. Here the test identity simply names the user.
+vi.mock("@convex-dev/auth/server", async (original) => ({
+  ...(await original<object>()),
+  getAuthUserId: async (ctx: { auth: { getUserIdentity(): Promise<{ subject: string } | null> } }) =>
+    (await ctx.auth.getUserIdentity())?.subject ?? null,
+}));
+
 /** The whole of Bengaluru, plus one Mumbai restaurant to test the city rule. */
 async function setup() {
   const t = convexTest(schema, modules);
@@ -31,6 +38,12 @@ async function setup() {
     return token;
   };
   return { t, user };
+}
+
+/** The same person as `token`, signed in on the web. */
+async function asWebUser(t: Awaited<ReturnType<typeof setup>>["t"], token: string) {
+  const me = await t.query(api.users.me, { token });
+  return t.withIdentity({ subject: me!.id });
 }
 
 const code = (code: string) => expect.objectContaining({ data: expect.objectContaining({ code }) });
@@ -156,6 +169,14 @@ describe("confirmation", () => {
     await expect(place()).rejects.toEqual(code("CART_CHANGED"));
   });
 
+  it("dies when the delivery address changes", async () => {
+    const { place, t, token } = await ready();
+    await (await asWebUser(t, token)).mutation(api.users.updateProfile, {
+      diet: "nonveg", allergens: [], city: "Bengaluru", locality: "Koramangala", line: "12, 5th Block", budget: null,
+    });
+    await expect(place()).rejects.toEqual(code("CART_CHANGED"));
+  });
+
   it("re-checks the restaurant and the profile at the last moment", async () => {
     const { place, t } = await ready();
     await t.run(async (ctx) => {
@@ -259,4 +280,24 @@ it("lets friends add to a shared cart under the host's rules, and nothing more",
   expect(await t.query(api.groups.view, { code: share })).toMatchObject({ total: 686 });
   // The friend's dish came after the host's preview, so the host has to look again.
   await expect(t.mutation(api.orders.place, { token, confirmationId })).rejects.toEqual(code("CART_CHANGED"));
+});
+
+it("gives the conversation to the newest message, so an older turn can't save or order", async () => {
+  const { t, user } = await setup();
+  const me = await asWebUser(t, await user());
+  const texts = (json: string) => JSON.parse(json).map((m: { parts: { text: string }[] }) => m.parts[0].text);
+
+  await me.mutation(api.chats.beginTurn, { turn: "a", text: "yes" });
+  const second = await me.mutation(api.chats.beginTurn, { turn: "b", text: "no, don't" });
+  expect(texts(second)).toEqual(["yes", "no, don't"]);
+  expect(await me.query(api.chats.isLatest, { turn: "a" })).toBe(false);
+  expect(await me.query(api.chats.isLatest, { turn: "b" })).toBe(true);
+
+  await me.mutation(api.chats.save, { turn: "a", messages: "[]" });
+  expect(texts(await me.query(api.chats.load, {}))).toEqual(["yes", "no, don't"]);
+
+  // A turn still running when the chat is cleared must not bring it back.
+  await me.mutation(api.chats.clear, {});
+  await me.mutation(api.chats.save, { turn: "b", messages: second });
+  expect(await me.query(api.chats.load, {})).toBe("[]");
 });

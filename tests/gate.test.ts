@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import { isPlainYes, whyNotPlace } from "../lib/genie/gate";
 
 describe("isPlainYes", () => {
-  it.each(["yes", "Yes!", "yep go ahead", "ok place the order", "Yes, place the order", "haan kar do", "han ji", "theek hai, order kar do", "confirm", "हाँ"])(
+  it.each(["yes", "Yes!", "yep go ahead", "ok place the order", "Yes, place the order", "haan kar do", "han ji", "theek hai, order kar do", "confirm", "हाँ", "ठीक है, कर दो", "Yes, I'm sure. Place the order.", "ok 👍", "yes please, thank you"])(
     "accepts %s", (text) => expect(isPlainYes(text)).toBe(true));
-  it.each(["no", "yes but make it two", "ok wait", "what's in it?", "is it ok for Jains?", "nahi", "don't place it", "yes and add a lassi", "hmm", "paneer", ""])(
+  it.each(["no", "yes but make it two", "ok wait", "what's in it?", "is it ok for Jains?", "nahi", "don't place it", "yes and add a lassi", "hmm", "paneer", "",
+    "ok how long will it take", "yes if it arrives in 20 minutes", "I said yes earlier, now hold off", "yes tomorrow please",
+    "yes 2", "thanks", "I'm now", "please", "order", "yes to the biryani", "हाँ नहीं", "ok 👎"])(
     "rejects %s", (text) => expect(isPlainYes(text)).toBe(false));
 });
 

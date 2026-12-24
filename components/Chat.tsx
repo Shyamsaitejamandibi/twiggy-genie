@@ -19,7 +19,7 @@ export function Chat({ initialMessages, suggestions }: { initialMessages: UIMess
   const [cartOpen, setCartOpen] = useState(false);
   const spoken = useRef(false);
   const end = useRef<HTMLDivElement>(null);
-  const saveChat = useMutation(api.chats.save);
+  const clearChat = useMutation(api.chats.clear);
   const cart = useQuery(api.carts.view, {});
 
   const { messages, sendMessage, setMessages, status, error, stop, clearError } = useChat({
@@ -128,7 +128,7 @@ export function Chat({ initialMessages, suggestions }: { initialMessages: UIMess
                 className="link cursor-pointer"
                 disabled={busy}
                 onClick={async () => {
-                  await saveChat({ messages: "[]" });
+                  await clearChat({});
                   setMessages([]);
                 }}
               >

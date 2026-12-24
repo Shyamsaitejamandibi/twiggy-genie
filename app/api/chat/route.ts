@@ -16,24 +16,23 @@ export async function POST(request: Request) {
   if (!bearer) return new Response("Your session has ended. Sign in again.", { status: 401 });
 
   const commerce = commerceFor(bearer);
-  let history: UIMessage[];
+  const turn = generateId();
+  let messages: UIMessage[];
   try {
-    // The conversation comes from our database, never from the browser. The confirmation gate
+    // The conversation comes from our database, not from this request. The confirmation gate
     // reads it to decide whether the user really saw a preview.
-    history = JSON.parse(await commerce.mutation(api.chats.beginTurn, {}));
+    messages = JSON.parse(await commerce.mutation(api.chats.beginTurn, { turn, text: parsed.data.text }));
   } catch (error) {
     const refusal = toRefusal(error);
     return new Response(refusal.message, { status: refusal.code === "RATE_LIMITED" ? 429 : 500 });
   }
 
-  const save = (messages: UIMessage[]) => commerce.mutation(api.chats.save, { messages: JSON.stringify(messages) });
-  const messages: UIMessage[] = [...history, { id: generateId(), role: "user", parts: [{ type: "text", text: parsed.data.text }] }];
-  await save(messages);
   const stream = await streamGenie({
     origin: new URL(request.url).origin,
     bearer,
     messages,
-    onEnd: async (all) => void (await save(all)),
+    isLatest: () => commerce.query(api.chats.isLatest, { turn }),
+    onEnd: async (all) => void (await commerce.mutation(api.chats.save, { turn, messages: JSON.stringify(all) })),
   });
   return createUIMessageStreamResponse({ stream });
 }

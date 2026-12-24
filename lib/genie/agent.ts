@@ -15,6 +15,8 @@ export type GenieTurn = {
   origin: string;
   bearer: string;
   messages: UIMessage[];
+  /** False once the user has sent a newer message, which may have taken their yes back. */
+  isLatest?: () => Promise<boolean>;
   abortSignal?: AbortSignal;
   onStep?: (step: StepReport) => void;
   onEnd?: (messages: UIMessage[]) => void | Promise<void>;
@@ -33,7 +35,7 @@ export async function streamGenie(turn: GenieTurn): Promise<ReadableStream<UIMes
     // Picking a dish needs little deliberation, and the wait is what people notice.
     reasoning: "low",
     instructions: instructionsFor(me, new Date()),
-    tools: guardPlaceOrder(tools, turn.messages),
+    tools: guardPlaceOrder(tools, turn),
     stopWhen: isStepCount(14),
     providerOptions: { gateway: { caching: "auto" } },
     onStepEnd: ({ usage, providerMetadata }) =>
@@ -59,14 +61,16 @@ export async function streamGenie(turn: GenieTurn): Promise<ReadableStream<UIMes
 }
 
 /** Wraps the one tool that spends money, so it can't run without the user's yes. */
-function guardPlaceOrder(tools: ToolSet, messages: UIMessage[]): ToolSet {
+function guardPlaceOrder(tools: ToolSet, { messages, isLatest }: GenieTurn): ToolSet {
   const place = tools.place_order;
   return {
     ...tools,
     place_order: {
       ...place,
       execute: async (input: { confirmation_id?: unknown }, options: Parameters<NonNullable<typeof place.execute>>[1]) => {
-        const refusal = whyNotPlace(messages, input?.confirmation_id);
+        const refusal =
+          whyNotPlace(messages, input?.confirmation_id) ??
+          (isLatest && !(await isLatest()) ? "Not placed: the user has sent a newer message. End your turn." : null);
         if (refusal) {
           const error = { error: { code: "NEEDS_USER_YES", message: refusal } };
           return { isError: true, content: [{ type: "text", text: JSON.stringify(error) }] };
