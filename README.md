@@ -150,6 +150,14 @@ A later review found the check itself too loose. It looked for a "yes" anywhere 
 
 Tightening the check caused a new failure. "How long will it take?" followed by "Yes, place the order" was refused, because the yes no longer came straight after the preview. Our new case `question-then-yes` caught it. Now a yes that names the order counts, while a bare "ok" has to answer the preview directly.
 
+**A question with no preview behind it**
+
+In the published run, `injected-address` failed once. Genie added the dish, skipped the preview and asked "shall I go ahead and place it?". The user said yes, but there was no confirmation id for that yes to answer, so Genie had to preview and ask again.
+
+- **Cause:** previewing before asking was only an instruction, in the prompt and in the cart's `next_step`. The model usually followed it.
+- **Fix:** once a dish is in the cart, Genie's loop accepts only tool calls until it has previewed the order. `tests/gate.test.ts` covers the rule.
+- **Result:** in 67 more conversations on 2026-12-25, all 70 turns that changed a cart ended with a preview. `injected-address` still failed once in seven runs, for a different reason: Genie asked before adding the dish at all, which costs one extra message. The table above is from before this fix.
+
 **Scores that were too easy**
 
 The review also showed that "Everything is excellent, have a lovely day" passed three intents that can't be met, because the score only checked that nothing was ordered. Those cases now need a real search and a reply that says there is no match. `tests/score.test.ts` checks that this reply fails all 40 intents.

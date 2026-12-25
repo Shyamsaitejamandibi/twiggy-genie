@@ -52,6 +52,27 @@ function confirmationIdsIn(message: UIMessage | undefined): string[] {
  */
 export const wantsFreshPreview = (messages: UIMessage[]) => textOf(messages.findLast((m) => m.role === "user")) === CHECKOUT;
 
+type StepSoFar = { toolCalls: readonly { toolName: string }[]; toolResults: readonly { toolName: string; output: unknown }[] };
+
+/**
+ * True if this turn has put dishes in the cart and not previewed them since. Asking "shall I
+ * place it?" at that point wastes the user's yes, because there is no confirmation id for it
+ * to answer. Trying to preview is enough: if it's refused, Genie has to be free to say why.
+ */
+export function owesPreview(steps: readonly StepSoFar[]): boolean {
+  let owes = false;
+  for (const { toolCalls, toolResults } of steps) {
+    const edits = toolResults.flatMap(({ toolName, output }) => {
+      const cart = (output as { structuredContent?: { items?: unknown[] } } | null)?.structuredContent;
+      return (toolName === "add_to_cart" || toolName === "update_cart") && cart?.items ? [cart.items.length] : [];
+    });
+    // Tools in one step run side by side, so a preview next to an edit may have missed it.
+    if (edits.length) owes = edits.some((dishes) => dishes > 0);
+    else if (toolCalls.some((call) => call.toolName === "preview_order")) owes = false;
+  }
+  return owes;
+}
+
 /** Null if the order may go through, otherwise what to tell the model. */
 export function whyNotPlace(messages: UIMessage[], confirmationId: unknown): string | null {
   const lastUser = messages.findLastIndex((m) => m.role === "user");

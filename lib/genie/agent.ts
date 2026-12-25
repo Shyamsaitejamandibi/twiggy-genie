@@ -3,7 +3,7 @@ import {
   createAgentUIStream, isStepCount, ToolLoopAgent, type LanguageModelUsage, type ToolSet, type UIMessage, type UIMessageChunk,
 } from "ai";
 import { profileOutput } from "@/lib/mcp/schemas";
-import { wantsFreshPreview, whyNotPlace, withoutUnfinishedCalls } from "./gate";
+import { owesPreview, wantsFreshPreview, whyNotPlace, withoutUnfinishedCalls } from "./gate";
 import { instructionsFor } from "./prompt";
 
 export const GENIE_MODEL = process.env.GENIE_MODEL ?? "anthropic/claude-opus-5.6";
@@ -46,11 +46,14 @@ async function run(turn: GenieTurn, mcp: MCPClient): Promise<ReadableStream<UIMe
     instructions: instructionsFor(me, new Date()),
     tools: guardPlaceOrder(tools, turn),
     stopWhen: isStepCount(14),
-    // "Review and order" is one preview, then words. Nothing in the cart can lead it elsewhere.
-    prepareStep: ({ stepNumber }) => {
-      if (!wantsFreshPreview(turn.messages)) return undefined;
-      // Some models can't be told which tool to use while they reason, so this step does without.
-      return stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "preview_order" }, reasoning: "none" } : { toolChoice: "none" };
+    // Some models can't be told to use a tool while they reason, so those steps do without.
+    prepareStep: ({ stepNumber, steps }) => {
+      // "Review and order" is one preview, then words. Nothing in the cart can lead it elsewhere.
+      if (wantsFreshPreview(turn.messages)) {
+        return stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "preview_order" }, reasoning: "none" } : { toolChoice: "none" };
+      }
+      // Any tool, not just the preview, because there may be a second dish to add first.
+      return owesPreview(steps) ? { toolChoice: "required", reasoning: "none" } : undefined;
     },
     providerOptions: { gateway: { caching: "auto" } },
     onStepEnd: ({ usage, providerMetadata }) =>

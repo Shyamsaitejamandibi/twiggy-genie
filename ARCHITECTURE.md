@@ -94,7 +94,9 @@ The gate reads the conversation from our database, not from the chat request. Th
 - **It asks one question** when there is nothing to search on ("something nice"), or a reference points at nothing ("make it two" with an empty cart).
 - **It asks before replacing** something the user wanted with something else, and before emptying a cart to change restaurant.
 
-This is the one part that lives in the prompt, because it is about manners rather than safety. The evals measure it.
+This choice lives in the prompt, because it is about manners rather than safety. The evals measure it.
+
+One piece of it is code. Once a dish is in the cart, Genie has to keep using tools until it has previewed the order (`owesPreview` in `lib/genie/gate.ts`). Otherwise it could ask "shall I place it?" with no confirmation id behind the question, and the user's yes would be wasted.
 
 ## Limits the user states in chat
 

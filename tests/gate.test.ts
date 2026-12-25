@@ -1,7 +1,7 @@
 import type { UIMessage } from "ai";
 import { describe, expect, it } from "vitest";
 import { CHECKOUT } from "../lib/genie/checkout";
-import { isPlainYes, wantsFreshPreview, whyNotPlace, withoutUnfinishedCalls } from "../lib/genie/gate";
+import { isPlainYes, owesPreview, wantsFreshPreview, whyNotPlace, withoutUnfinishedCalls } from "../lib/genie/gate";
 
 describe("isPlainYes", () => {
   it.each(["yes", "Yes!", "yep go ahead", "ok place the order", "Yes, place the order", "haan kar do", "han ji", "theek hai, order kar do", "confirm", "हाँ", "ठीक है, कर दो", "Yes, I'm sure. Place the order.", "ok 👍", "yes please, thank you"])(
@@ -41,6 +41,33 @@ it("starts from a new preview when the user presses Review and order", () => {
   expect(wantsFreshPreview([says("user", "dosa"), says("assistant", "Confirm?"), says("user", CHECKOUT)])).toBe(true);
   expect(wantsFreshPreview([says("user", CHECKOUT), says("assistant", "Confirm?"), says("user", "yes")])).toBe(false);
   expect(isPlainYes(CHECKOUT)).toBe(false);
+});
+
+describe("owesPreview", () => {
+  const cart = (dishes: number) => ({ structuredContent: { items: Array(dishes).fill({}) } });
+  const refused = { isError: true, content: [] };
+  const step = (...calls: [string, unknown][]) => ({
+    toolCalls: calls.map(([toolName]) => ({ toolName })),
+    toolResults: calls.map(([toolName, output]) => ({ toolName, output })),
+  });
+
+  it("is owed from the moment a dish is in the cart until a preview", () => {
+    const add = step(["add_to_cart", cart(1)]);
+    expect(owesPreview([])).toBe(false);
+    expect(owesPreview([step(["search_restaurants", {}])])).toBe(false);
+    expect(owesPreview([add])).toBe(true);
+    expect(owesPreview([add, step(["search_restaurants", {}])])).toBe(true);
+    expect(owesPreview([add, step(["preview_order", {}])])).toBe(false);
+    expect(owesPreview([add, step(["preview_order", {}]), step(["update_cart", cart(1)])])).toBe(true);
+  });
+  it("isn't settled by a preview that ran beside the edit", () => {
+    expect(owesPreview([step(["add_to_cart", cart(1)], ["preview_order", {}])])).toBe(true);
+  });
+  it("leaves Genie free to explain a refusal or an empty cart", () => {
+    expect(owesPreview([step(["add_to_cart", refused])])).toBe(false);
+    expect(owesPreview([step(["update_cart", cart(0)])])).toBe(false);
+    expect(owesPreview([step(["add_to_cart", cart(1)]), step(["preview_order", refused])])).toBe(false);
+  });
 });
 
 it("forgets tool calls that Stop interrupted, and keeps finished ones", () => {
