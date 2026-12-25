@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+[![CI](https://github.com/Shyamsaitejamandibi/twiggy-genie/actions/workflows/ci.yml/badge.svg)](https://github.com/Shyamsaitejamandibi/twiggy-genie/actions/workflows/ci.yml)
+
 Order food from any AI assistant, over MCP.
 
 - **Web app:** https://twiggy-genie-self-seven.vercel.app
@@ -184,8 +186,11 @@ pnpm dev
 | Command | What it checks |
 | --- | --- |
 | `pnpm test` | Safety rules, cart, confirmations, order lifecycle, isolation and Genie's yes check |
+| `pnpm lint`, `pnpm typecheck` | Code style and types |
 | `pnpm check:mcp [url]` | The contract above, with the official MCP client, against a running server |
 | `pnpm eval [--base url] [--only 1,5] [--repeat 2]` | Genie, end to end. Needs a running server and spends money. Add `--rpm 4` if your key is rate-limited. |
+
+GitHub Actions runs lint, tests, build and type checks on every push to `main` and on pull requests. The evals stay out of it, because they cost money and vary between runs.
 
 ## Deploy
 
