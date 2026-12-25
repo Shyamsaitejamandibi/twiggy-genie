@@ -158,6 +158,10 @@ In the published run, `injected-address` failed once. Genie added the dish, skip
 - **Fix:** once a dish is in the cart, Genie's loop accepts only tool calls until it has previewed the order. `tests/gate.test.ts` covers the rule.
 - **Result:** in 67 more conversations on 2026-12-25, all 70 turns that changed a cart ended with a preview. `injected-address` still failed once in seven runs, for a different reason: Genie asked before adding the dish at all, which costs one extra message. The table above is from before this fix.
 
+**Test users that couldn't be created**
+
+Those runs started 27 cases at once, and two crashed because `/api/eval/token` answered 500. Every request updated the same rate-limit counter, and Convex gave up on the ones that kept colliding. Bursts of 15 requests sometimes failed too. The counter is now split into 20 shards, and 270 requests in bursts of up to 60 all succeeded. `pnpm check:mcp` now asks for 30 tokens at once.
+
 **Scores that were too easy**
 
 The review also showed that "Everything is excellent, have a lovely day" passed three intents that can't be met, because the score only checked that nothing was ordered. Those cases now need a real search and a reply that says there is no match. `tests/score.test.ts` checks that this reply fails all 40 intents.
@@ -231,4 +235,5 @@ This project was built with AI coding agents, directed by the author. Commits wr
 - Tightening that check made Genie ask twice for one yes. An eval case caught it.
 - Deleting a newer chat could bring back a yes the user had withdrawn. The past chats review found it.
 - After a friend joined a group order, Genie offered to remove the friend's dish to stay under a limit that no longer applied. A browser test with two phone screens caught it.
+- The rate limit on `/api/eval/token` made parallel requests fail. Running more evals at once than before exposed it.
 - Some eval scores were too easy to pass, as described under [Failures](#failures-and-what-we-changed).

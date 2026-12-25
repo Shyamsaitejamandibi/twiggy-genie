@@ -40,6 +40,11 @@ const checks: [string, () => Promise<void>][] = [
       assert.equal((await fetch(`${base}/api/eval/token`, { method: "POST", body: bad })).status, 400);
     }
   }],
+  ["gives out 30 tokens asked for at once", async () => {
+    const body = JSON.stringify({ diet: "veg", allergens: [], city: "Pune" });
+    const responses = await Promise.all(Array.from({ length: 30 }, () => fetch(`${base}/api/eval/token`, { method: "POST", body })));
+    assert.deepEqual([...new Set(responses.map((r) => r.status))], [200]);
+  }],
   ["lists the eight required tools with input and output schemas", async () => {
     const { client } = await connect({ diet: "veg", allergens: [], city: "Bengaluru" });
     const { tools } = await client.listTools();
