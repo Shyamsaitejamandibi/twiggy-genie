@@ -17,7 +17,12 @@ const textOf = (message: UIMessage) => message.parts.flatMap((p) => (p.type === 
 const toolsOf = (message: UIMessage) => message.parts.filter((p): p is DynamicToolUIPart => p.type === "dynamic-tool");
 
 /** One conversation. The page gives each chat its own instance. */
-export function Chat({ chatKey, initialMessages, suggestions }: { chatKey: string; initialMessages: UIMessage[]; suggestions: string[] }) {
+export function Chat({ chatKey, initialMessages, suggestions, weather }: {
+  chatKey: string;
+  initialMessages: UIMessage[];
+  suggestions: string[];
+  weather: string | null;
+}) {
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
@@ -89,6 +94,11 @@ export function Chat({ chatKey, initialMessages, suggestions }: { chatKey: strin
                   </li>
                 ))}
               </ul>
+              {weather && (
+                <p className="mt-4 text-sm text-ink-soft">
+                  {weather} <a className="underline" href="https://open-meteo.com/" target="_blank" rel="noreferrer">Weather by Open-Meteo</a>
+                </p>
+              )}
             </div>
           )}
           <ol className="flex flex-col gap-5">

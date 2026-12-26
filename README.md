@@ -39,7 +39,7 @@ Both have a past order, so "my usual" works. Everyone who uses a login shares it
 | **Bonus** Voice in and out | Done. Works best in Chrome. |
 | **Bonus** Hinglish | Done |
 | **Bonus** Group orders from a shared link | Done |
-| **Bonus** Suggestions by time of day | Done. Weather isn't used. |
+| **Bonus** Suggestions by time of day and weather | Done |
 
 [Extras](#extras) says more about how these work, and [Known limits](#known-limits) lists what is missing.
 
@@ -211,7 +211,7 @@ vercel deploy --prod    # needs NEXT_PUBLIC_CONVEX_URL set to the production Con
 - **Voice.** Speak to Genie, and it reads its reply back. This uses the browser's speech support, which works best in Chrome.
 - **Hinglish.** "Kuch teekha mangwa do, 250 ke andar" works, and so does "haan kar do" as a yes.
 - **Group orders.** Share a link and friends add or take back dishes without an account, then follow the order live. The host's diet and allergy rules apply, only the host can order, and they can stop sharing at any time. A limit like "under 300" is turned off when they share, and the app says so.
-- **Time of day.** Suggestions change from breakfast to late night.
+- **Time and weather.** Suggestions change from breakfast to late night, and with rain, heat or cold in the user's city. The weather comes from [Open-Meteo](https://open-meteo.com/) and is refreshed every half hour. If it's unavailable, the page simply leaves it out.
 
 ## Known limits
 
